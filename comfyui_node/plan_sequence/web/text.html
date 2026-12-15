@@ -100,6 +100,11 @@
     padding: 6px 10px; border-radius: 8px; transition: background .15s, color .15s; }
   .tools button:hover { color: var(--text); background: var(--s2); }
   .tools svg { width: 14px; height: 14px; }
+  /* roleplay: narration and spoken lines */
+  .md p.act { font: italic 400 16px/1.6 var(--serif); color: #b8ab98; padding-left: 14px; border-left: 2px solid color-mix(in srgb, var(--c, var(--amber)) 55%, transparent); margin: 14px 0; }
+  .md p.act:first-child { margin-top: 0; } .md p.act:last-child { margin-bottom: 0; }
+  .md p.say { color: #f3ece1; }
+  .md p.say em, .md p:not(.act) em { font-family: var(--serif); font-size: 1.04em; color: #b8ab98; }
   /* streamed text: each new piece fades in from a soft blur */
   .fx { animation: fxin .7s cubic-bezier(.2,.7,.2,1) both; }
   @keyframes fxin { from { opacity: 0; filter: blur(7px); } 60% { opacity: .85; filter: blur(1.5px); } to { opacity: 1; filter: blur(0); } }
@@ -349,10 +354,25 @@ function inline(t) {
     .replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>")
     .replace(/(^|\W)_([^_\n]+)_(?=\W|$)/g, "$1<em>$2</em>");
 }
-function md(src) {
+// roleplay: a paragraph that is only narration (gestures, expressions) is shown as an "action" line
+const SPEECH = /^\s*(?:[—–«"“”]|-\s|&quot;|&laquo;)/;
+function isAction(raw) {
+  const t = raw.trim();
+  if (/^\*[^*]+\*[.!?…]?$/.test(t)) return "wrapped";                 // *she tilts her head*
+  if (SPEECH.test(t) || /&quot;|[«“]/.test(t) || /^#|^\d+[.)]\s|^[-+]\s/.test(t)) return false;
+  if (/\*[^*]+\*/.test(t) || /\s[—–]\s/.test(t)) return false;           // action mixed with speech: inline italics instead
+  return "plain";
+}
+function md(src, rp) {
   const out = [], lines = esc(src).split("\n");
   let i = 0, para = [];
-  const flush = () => { if (para.length) { out.push(`<p>${inline(para.join("<br>"))}</p>`); para = []; } };
+  const flush = () => {
+    if (!para.length) return;
+    const raw = para.join("\n"), act = rp && isAction(raw);
+    if (act) out.push(`<p class="act">${inline((act === "wrapped" ? raw.trim().slice(1, -1) : raw).replace(/\n/g, "<br>")).replace(/<\/?em>/g, "")}</p>`);
+    else out.push(`<p${rp && SPEECH.test(raw) ? ' class="say"' : ""}>${inline(para.join("<br>"))}</p>`);
+    para = [];
+  };
   while (i < lines.length) {
     const l = lines[i];
     if (/^\s*```/.test(l)) {
@@ -373,6 +393,7 @@ function md(src) {
     }
     if (!l.trim()) { flush(); i++; continue; }
     para.push(l); i++;
+    if (rp) flush();
   }
   flush();
   return out.join("");
@@ -472,12 +493,12 @@ $("hTitle").addEventListener("keydown", e => { if (e.key === "Enter") e.target.b
 
 function msgEl(m, idx, isLast) {
   const ch = charOf(C.character), user = m.role === "user";
-  const d = document.createElement("div"); d.className = "msg " + (user ? "user" : "bot") + (isLast ? " last" : "");
+  const d = document.createElement("div"); d.className = "msg " + (user ? "user" : "bot") + (isLast ? " last" : ""); d.style.setProperty("--c", ch.color);
   const who = user ? `<span class="av">Toi</span>` : avatar(ch);
   const meta = !user && m.tokens ? `${nf.format(m.tokens)} tokens${m.seconds ? " · " + m.seconds.toLocaleString("fr-FR") + " s" : ""}${m.eur ? " · " + eur(m.eur) : ""}` : "";
   d.innerHTML = `${user ? '<span class="av" style="font-size:9px">TOI</span>' : who}<div style="min-width:0"><div class="name">${user ? "Toi" : esc(ch.name)}<span class="meta">${meta}</span></div>${m.think ? `<details class="think"><summary>Réflexion</summary><div></div></details>` : ""}<div class="bubble"><div class="md"></div></div><div class="tools"></div></div>`;
   if (m.think) d.querySelector(".think div").textContent = m.think;
-  d.querySelector(".md").innerHTML = user ? esc(m.content).replace(/\n/g, "<br>") : md(m.content);
+  d.querySelector(".md").innerHTML = user ? esc(m.content).replace(/\n/g, "<br>") : md(m.content, ch.id !== "assistant");
   const T = d.querySelector(".tools");
   const tool = (icon, label, fn) => { const b = document.createElement("button"); b.innerHTML = ICON[icon] + label; b.onclick = fn; T.appendChild(b); };
   tool("copy", "Copier", () => { navigator.clipboard.writeText(m.content); toast("Copié."); });
@@ -502,7 +523,7 @@ function liveEl() {
   if (!d) {
     resetStream();
     const ch = charOf(C.character);
-    d = document.createElement("div"); d.className = "msg bot"; d.id = "liveMsg";
+    d = document.createElement("div"); d.className = "msg bot"; d.id = "liveMsg"; d.style.setProperty("--c", ch.color);
     d.innerHTML = `${avatar(ch)}<div style="min-width:0"><div class="name">${esc(ch.name)}<span class="meta"></span></div><details class="think" hidden><summary>Réflexion…</summary><div></div></details><div class="bubble"><div class="md"></div></div></div>`;
     $("thread").querySelector(".waiting")?.remove();
     $("thread").appendChild(d);
@@ -553,7 +574,7 @@ function frame(now) {
 }
 function paint(now) {
   const el = stream.el;
-  el.innerHTML = md(stream.target.slice(0, stream.shown));
+  el.innerHTML = md(stream.target.slice(0, stream.shown), C && C.character !== "assistant");
   // rendered text length decides what is new
   const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
   const nodes = []; let total = 0;
