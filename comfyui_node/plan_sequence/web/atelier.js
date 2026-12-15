@@ -69,14 +69,17 @@
   const gb = mb => (mb / 1024).toLocaleString("fr-FR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const esc = t => String(t ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   let E = null, open = false, timer = null, acting = false;
+  try { E = JSON.parse(sessionStorage.getItem("ps_engine") || "null"); } catch { E = null; }
   const btn = document.createElement("button");
   btn.className = "eng-btn"; btn.title = "Moteur : modèles chargés et mémoire de la carte graphique";
-  btn.innerHTML = '<span class="led" id="engLed"></span><span>Moteur</span><span class="vb"><i id="engBar" style="width:0"></i></span><span class="vt" id="engTxt">…</span>';
+  btn.innerHTML = '<span class="led" id="engLed"></span><span>Moteur</span><span class="vb"><i id="engBar" style="width:0;transition:none"></i></span><span class="vt" id="engTxt">…</span>';
   const panel = document.createElement("div"); panel.className = "eng";
   function mount() {
     const q = document.querySelector("[data-quit]");
     if (q && q.parentNode) q.parentNode.insertBefore(btn, q);
     document.body.appendChild(panel);
+    render();                                             // cached state: no flash of "…" when changing page
+    requestAnimationFrame(() => requestAnimationFrame(() => { const b = document.getElementById("engBar"); if (b) b.style.transition = ""; }));
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mount); else mount();
   btn.onclick = e => { e.stopPropagation(); open = !open; panel.classList.toggle("on", open); btn.classList.toggle("on", open); render(); refresh(); };
@@ -97,7 +100,7 @@
 
   async function refresh() {
     clearTimeout(timer);
-    try { E = await (await fetch("/story/engine")).json(); } catch { E = null; }
+    try { E = await (await fetch("/story/engine")).json(); sessionStorage.setItem("ps_engine", JSON.stringify(E)); } catch { E = null; }
     render();
     timer = setTimeout(refresh, open ? 2000 : 5000);
   }
