@@ -5,7 +5,7 @@ from . import story_jobs  # noqa: F401
 from . import story_chat  # noqa: F401
 
 
-def _no_cache(request, response):
+async def _no_cache(request, response):
     """Pages and scripts of the studio are always re-read: an update shows up with a plain reload."""
     if request.path.startswith("/extensions/plan_sequence/"):
         response.headers["Cache-Control"] = "no-cache"
