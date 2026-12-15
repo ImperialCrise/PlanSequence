@@ -375,6 +375,12 @@ document.addEventListener("click", e => {
   const old = b.innerHTML; b.innerHTML = "✓ Copié"; setTimeout(() => b.innerHTML = old, 1400);
 });
 
+// no em/en dashes in generated text (same rule as the server's settings.undash)
+function undash(t) {
+  if (!t) return t;
+  return t.replace(/(^|\n)[ \t]*[\u2014\u2013][ \t]*/g, "$1").replace(/(\d)[\u2013\u2014](\d)/g, "$1-$2")
+    .replace(/\s*[\u2014\u2013]\s*([,.;:!?…»)])/g, "$1").replace(/[ \t]*[\u2014\u2013][ \t]*/g, ", ").replace(/,\s*,/g, ",");
+}
 /* ---------------- Markdown (safe: everything is escaped first) ---------------- */
 function inline(t) {
   return t.replace(/`([^`]+)`/g, (_, c) => `<code>${c}</code>`)
@@ -542,8 +548,8 @@ function msgEl(m, idx, isLast) {
   d.innerHTML = `${user ? '<span class="av" style="font-size:9px">TOI</span>' : who}<div style="min-width:0"><div class="name">${user ? "Toi" : esc(ch.name)}<span class="meta">${meta}</span></div>${m.think ? `<details class="think"><summary>Réflexion</summary><div></div></details>` : ""}<div class="content"><div class="bubble"><div class="md"></div></div></div><div class="tools"></div></div>`;
   if (m.think) d.querySelector(".think div").textContent = m.think;
   if (user) d.querySelector(".md").innerHTML = esc(m.content).replace(/\n/g, "<br>");
-  else if (ch.id !== "assistant") d.querySelector(".content").innerHTML = rpHtml(m.content);
-  else d.querySelector(".md").innerHTML = md(m.content);
+  else if (ch.id !== "assistant") d.querySelector(".content").innerHTML = rpHtml(undash(m.content));
+  else d.querySelector(".md").innerHTML = md(undash(m.content));
   const T = d.querySelector(".tools");
   const tool = (icon, label, fn) => { const b = document.createElement("button"); b.innerHTML = ICON[icon] + label; b.onclick = fn; T.appendChild(b); };
   tool("copy", "Copier", () => { navigator.clipboard.writeText(m.content); toast("Copié."); });
@@ -619,7 +625,7 @@ function frame(now) {
 }
 function paint(now) {
   const el = stream.el;
-  const part = stream.target.slice(0, stream.shown);
+  const part = undash(stream.target.slice(0, stream.shown));
   el.innerHTML = stream.rp ? rpHtml(part) : md(part);
   // rendered text length decides what is new
   const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);

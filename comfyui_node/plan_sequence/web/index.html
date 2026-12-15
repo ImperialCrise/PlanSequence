@@ -289,7 +289,7 @@ async function pollJobs() {
       c.classList.toggle("queued", q);
       c.querySelector(".lbl").textContent = q ? (j.queue_pos > 1 ? `En file · ${j.queue_pos - 1} avant` : "En file d'attente") : (j.detail || j.phase || "Génération…");
       const pct = q ? 0 : Math.round((j.pct || 0) * 100);
-      c.querySelector(".pct").textContent = q ? "—" : pct + " %";
+      c.querySelector(".pct").textContent = q ? "…" : pct + " %";
       c.querySelector(".bar").style.width = pct + "%";
       if (!q && !J.run) J.run = Date.now();
       if (J.run) c.querySelector(".el").textContent = Math.round((Date.now() - J.run) / 1000) + " s";
@@ -332,7 +332,7 @@ function openLb(it) {
   $("lbPrompt").textContent = it.prompt || "";
   const d = new Date(it.t * 1000);
   $("lbMeta").innerHTML = "";
-  [["Date", d.toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short" })], ["Taille", it.w ? `${it.w} × ${it.h}` : "—"],
+  [["Date", d.toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short" })], ["Taille", it.w ? `${it.w} × ${it.h}` : "?"],
    ["Calcul", dur(it.seconds)], ["Énergie", `${(it.wh || 0).toLocaleString("fr-FR", { maximumFractionDigits: 2 })} Wh`],
    ["dont carte", `${(it.gpu_wh || 0).toLocaleString("fr-FR", { maximumFractionDigits: 2 })} Wh`], ["Coût", eur(it.eur)], ["Fichier", it.filename]]
     .forEach(([k, v]) => { const dt = document.createElement("dt"), dd = document.createElement("dd"); dt.textContent = k; dd.textContent = v; $("lbMeta").append(dt, dd); });

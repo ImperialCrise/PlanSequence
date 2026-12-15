@@ -6,6 +6,7 @@ environment variables (paths only), then the defaults below.
 The rule in LOCKED_RULE is always added to the writer's system prompt and cannot be edited.
 """
 import json
+import re
 import os
 import threading
 
@@ -166,6 +167,23 @@ VOICES = {"fr": ("French", "Français"), "en": ("English", "Anglais"), "es": ("S
           "zh": ("Mandarin Chinese", "Chinois"), "ar": ("Arabic", "Arabe"), "ru": ("Russian", "Russe"), "none": (None, "Sans dialogue")}
 
 
+NO_DASH = ("Style rule: never use em dashes (\u2014) or en dashes (\u2013) anywhere in your writing. Use commas, periods, "
+           "colons, parentheses or ellipses instead, and never start a line of dialogue with a dash.")
+_DASH = "\u2014\u2013"
+
+
+def undash(text):
+    """Removes em and en dashes from generated text (the user does not want them)."""
+    if not text:
+        return text
+    t = re.sub(r"(^|\n)[ \t]*[\u2014\u2013][ \t]*", r"\1", text)                # line starting with a dash
+    t = re.sub(r"(\d)[\u2013\u2014](\d)", r"\1-\2", t)                          # 10–20
+    t = re.sub(r"\s*[\u2014\u2013]\s*([,.;:!?…»)])", r"\1", t)                  # dash before punctuation
+    t = re.sub(r"[ \t]*[\u2014\u2013][ \t]*", ", ", t)                            # mid-sentence: a comma
+    t = re.sub(r",\s*,", ",", t)
+    return t
+
+
 def system_prompt():
     """What the writer receives: the editable prompt, the locked rule, then the format the studio parses."""
-    return f"{get('writer_prompt').strip()}\n\n{LOCKED_RULE}\n\n{get('story_format').strip()}"
+    return f"{get('writer_prompt').strip()}\n\n{LOCKED_RULE}\n\n{get('story_format').strip()}\n\n{NO_DASH}"

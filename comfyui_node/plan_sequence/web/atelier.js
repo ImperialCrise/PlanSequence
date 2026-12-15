@@ -118,7 +118,7 @@ window.psVoiceOptions = (sel, value) => { sel.innerHTML = PS_VOICES.map(([c, l])
     timer = setTimeout(refresh, open ? 2000 : 5000);
   }
   function render() {
-    if (!E || !E.gpu) { document.getElementById("engTxt") && (document.getElementById("engTxt").textContent = "—"); if (open) panel.innerHTML = '<section><div class="empty">Moteur injoignable.</div></section>'; return; }
+    if (!E || !E.gpu) { document.getElementById("engTxt") && (document.getElementById("engTxt").textContent = "…"); if (open) panel.innerHTML = '<section><div class="empty">Moteur injoignable.</div></section>'; return; }
     const g = E.gpu, pct = g.used_mb / g.total_mb * 100;
     document.getElementById("engBar").style.width = pct.toFixed(1) + "%";
     document.getElementById("engBar").style.background = pct > 92 ? "var(--rec)" : "var(--amber)";

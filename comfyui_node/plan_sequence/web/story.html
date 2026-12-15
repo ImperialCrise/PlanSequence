@@ -559,7 +559,7 @@ function render() {
   const busy = isBusy(), s = proj();
   $("pTitle").value = P.title || ""; $("pTitle").readOnly = busy;
   $("pSynopsis").textContent = P.synopsis || "";
-  $("pKicker").textContent = `${(P.genre || "Film").split(" (")[0]} — ${P.scenes.length || P.count} plans — ${P.quality === "hd" ? "768p" : "480p"}`;
+  $("pKicker").textContent = `${(P.genre || "Film").split(" (")[0]} · ${P.scenes.length || P.count} plans · ${P.quality === "hd" ? "768p" : "480p"}`;
   $("pStats").innerHTML = statsHtml(P.stats, s.state === "running" ? s : null);
   for (const [id, k] of [["bStyle", "style"], ["bChars", "characters"], ["bSyn", "synopsis"]]) { if (document.activeElement !== $(id)) $(id).value = P[k] || ""; $(id).readOnly = busy; }
   if (document.activeElement !== $("bVoice")) $("bVoice").value = P.voice || ""; $("bVoice").disabled = busy;

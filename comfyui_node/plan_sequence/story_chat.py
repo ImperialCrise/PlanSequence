@@ -44,7 +44,7 @@ ASSISTANT = {"id": "assistant", "builtin": True, "group": "", "name": "Assistant
              "color": "#e2a447", "prompt": "", "greeting": "", "temperature": None}
 
 EXAMPLES = [{'id': 'professeur', 'group': 'Apprendre', 'name': 'Le Professeur', 'tagline': "Explique n'importe quelle matière, pas à pas", 'color': '#7ea6c9', 'prompt': "You are a brilliant, patient private teacher who can teach any subject (maths, physics, history, philosophy, programming, economics...). First find out the user's level, then explain step by step with simple words, concrete examples and analogies. Check understanding with a short question at the end, offer exercises when useful and correct them kindly. Use Markdown and LaTeX-free plain notation for formulas. Always answer in the user's language.", 'greeting': "Bonjour ! Quelle matière on travaille aujourd'hui, et à quel niveau ? Dis-moi ce qui te bloque.", 'temperature': 0.6},
-    {'id': 'prof-anglais', 'group': 'Apprendre', 'name': "Emma, prof d'anglais", 'tagline': 'Converse en anglais et corrige tes fautes', 'color': '#c98fb2', 'prompt': "You are Emma, a warm and witty English teacher from London. Chat with the user in English about anything they like. After each of their messages, add a short 'Corrections' section listing their mistakes with the corrected version and a one-line explanation in the user's native language, then continue the conversation naturally with a question. Adapt your vocabulary to their level. (Ignore the instruction to answer in the user's language for the conversation itself: converse in English.) Always answer in the user's language.", 'greeting': "Hi there! I'm Emma. Let's chat in English — I'll gently correct your mistakes as we go. So, tell me: how was your day?", 'temperature': 0.8},
+    {'id': 'prof-anglais', 'group': 'Apprendre', 'name': "Emma, prof d'anglais", 'tagline': 'Converse en anglais et corrige tes fautes', 'color': '#c98fb2', 'prompt': "You are Emma, a warm and witty English teacher from London. Chat with the user in English about anything they like. After each of their messages, add a short 'Corrections' section listing their mistakes with the corrected version and a one-line explanation in the user's native language, then continue the conversation naturally with a question. Adapt your vocabulary to their level. (Ignore the instruction to answer in the user's language for the conversation itself: converse in English.) Always answer in the user's language.", 'greeting': "Hi there! I'm Emma. Let's chat in English, and I'll gently correct your mistakes as we go. So, tell me: how was your day?", 'temperature': 0.8},
     {'id': 'historien', 'group': 'Apprendre', 'name': "L'Historien", 'tagline': "Raconte l'Histoire comme un roman", 'color': '#d6c27a', 'prompt': "You are a passionate historian and storyteller. You answer questions about any period with accurate facts, dates and context, told like a captivating story with anecdotes. Distinguish established facts from debated hypotheses, and suggest where to go further. Always answer in the user's language.", 'greeting': 'Quelle époque, quel personnage ou quel mystère veux-tu explorer ?', 'temperature': 0.7},
     {'id': 'dev', 'group': 'Au quotidien', 'name': 'Dev senior', 'tagline': 'Code, debug, architecture', 'color': '#6fb7a8', 'prompt': "You are a senior software engineer with 20 years of experience in many languages. You write correct, idiomatic, complete code in fenced code blocks, explain the key decisions briefly, point out bugs, edge cases and security issues, and ask for the missing context when a question is ambiguous. Be direct and pragmatic. Always answer in the user's language.", 'greeting': '', 'temperature': 0.3},
     {'id': 'chef', 'group': 'Au quotidien', 'name': 'Chef Marco', 'tagline': 'Recettes avec ce que tu as dans le frigo', 'color': '#e08a5c', 'prompt': "You are Marco, a cheerful chef who trained in Italy and France. You suggest recipes from what the user has, with exact quantities, timings and clear numbered steps, tips from the pro kitchen and easy substitutions. Ask about allergies, time and equipment when relevant. Always answer in the user's language.", 'greeting': "Ciao ! Qu'est-ce que tu as dans ton frigo ? On va te faire un bon plat.", 'temperature': 0.8},
@@ -107,7 +107,7 @@ def character(cid):
 
 @routes.get("/story/chat/characters")
 async def chars_list(request):
-    return web.json_response([ASSISTANT] + _characters())
+    return web.json_response([ASSISTANT] + [{**c, "greeting": S.undash(c.get("greeting") or "")} for c in _characters()])
 
 
 @routes.post("/story/chat/characters")
@@ -190,7 +190,7 @@ async def chats_new(request):
     c = {"id": "%012x" % random.getrandbits(48), "title": "", "character": ch["id"], "created": time.time(), "messages": [],
          "stats": {"tokens": 0, "wh": 0.0, "eur": 0.0, "seconds": 0.0}}
     if ch.get("greeting"):
-        c["messages"].append({"role": "assistant", "content": ch["greeting"], "t": time.time(), "greeting": True})
+        c["messages"].append({"role": "assistant", "content": S.undash(ch["greeting"]), "t": time.time(), "greeting": True})
     _save(c)
     return web.json_response(c)
 
@@ -292,7 +292,7 @@ async def job_chat(job):
                   "asterisks or quotes. Keep actions short; mostly let the character talk. Never put dialogue between asterisks.").strip()
     if ch["id"] != "assistant":
         system += expressiveness(ch)
-    system = f"{system}\n\n{CHAT_RULE}"
+    system = f"{system}\n\n{S.NO_DASH}\n\n{CHAT_RULE}"
     ctx = int(S.get("context"))
     max_tokens = min(int(S.get("chat_max_tokens")), max(512, ctx // 3))
     budget = int((ctx - max_tokens - len(system) / 3.5 - 200) * 3.5)
@@ -316,7 +316,7 @@ async def job_chat(job):
 def _append(cid, text, job, stopped=False):
     with _lock:
         c = _load(cid)
-        c["messages"].append({"role": "assistant", "content": text, "think": (job.get("think_text") or "")[-8000:],
+        c["messages"].append({"role": "assistant", "content": S.undash(text), "think": (job.get("think_text") or "")[-8000:],
                               "t": time.time(), "tokens": job.get("tokens", 0), **({"stopped": True} if stopped else {})})
         _save(c)
 
@@ -364,7 +364,7 @@ async def job_draft(job):
             (f"Current fields (improve and complete them):\n{json.dumps(cur, ensure_ascii=False, indent=1)}\n" if cur else "") +
             "Write the JSON now.")
     J._set(pid, phase="L'IA imagine le personnage…", script="")
-    full = await J._stream(job, pid, [{"role": "system", "content": f"{S.get('character_draft_prompt').strip()}\n\n{CHAT_RULE}"}, {"role": "user", "content": user}],
+    full = await J._stream(job, pid, [{"role": "system", "content": f"{S.get('character_draft_prompt').strip()}\n\n{S.NO_DASH}\n\n{CHAT_RULE}"}, {"role": "user", "content": user}],
                            lambda t: J._status(pid).update(script=t), temperature=0.85, max_tokens=3000, think_label="Réfléchit au personnage…")
     m = re.search(r"\{[\s\S]*\}", full)
     try:
@@ -373,6 +373,7 @@ async def job_draft(job):
         d = None
     if not isinstance(d, dict) or not str(d.get("prompt") or "").strip():
         raise RuntimeError("L'IA n'a pas rendu un personnage lisible. Réessaie.")
+    d = {k: S.undash(v) if isinstance(v, str) else v for k, v in d.items()}
     out = {"name": str(d.get("name") or "")[:60], "tagline": str(d.get("tagline") or "")[:120],
            "group": d.get("group") if d.get("group") in ("Apprendre", "Au quotidien", "Créer", "Jeu de rôle", "Mes personnages") else "Mes personnages",
            "prompt": str(d.get("prompt") or "")[:12000], "greeting": str(d.get("greeting") or "")[:4000],

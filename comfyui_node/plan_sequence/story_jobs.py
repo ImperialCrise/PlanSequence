@@ -299,20 +299,20 @@ async def job_write(job):
         st["detail"] = f"{max(0, done)} plan{'s' if done > 1 else ''} sur {n} écrit{'s' if done > 1 else ''}"
         if done > shown[0]:
             shown[0] = done
-            parsed = parse_story(full)
+            parsed = parse_story(S.undash(full))
             q = _load(pid)
             q.update({k: parsed[k] or q.get(k, "") for k in ("title", "synopsis", "style", "characters")})
             q["scenes"] = parsed["scenes"][:done]
-            q["script"] = full
+            q["script"] = S.undash(full)
             _save(q)
 
     full = await _stream(job, pid, [{"role": "system", "content": S.system_prompt()}, {"role": "user", "content": user}], on_text)
-    parsed = parse_story(full)
+    parsed = parse_story(S.undash(full))
     if not parsed["scenes"]:
         raise RuntimeError("Le modèle n'a pas rendu de plans lisibles. Relance l'écriture.")
     p = _load(pid)
     p.update({k: parsed[k] or p.get(k, "") for k in ("title", "synopsis", "style", "characters")})
-    p["scenes"], p["script"], p["written"] = parsed["scenes"], full, True
+    p["scenes"], p["script"], p["written"] = parsed["scenes"], S.undash(full), True
     _save(p)
     _event("written", pid, p["title"], f"Récit écrit : {len(p['scenes'])} plans. Relis-les puis lance le tournage.")
 
@@ -331,6 +331,7 @@ async def job_rewrite(job):
     _set(pid, phase=f"Réécriture du plan {i + 1}", detail="", script="", think="", scene=i)
     full = await _stream(job, pid, [{"role": "system", "content": S.system_prompt()}, {"role": "user", "content": user}],
                          lambda t: _status(pid).update(script=t))
+    full = S.undash(full)
     k = re.search(r"===\s*SC", full, re.I)
     ns = parse_scene(full[k.start():] if k else full)
     if not ns["plan"]:
