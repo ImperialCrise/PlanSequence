@@ -37,6 +37,7 @@
   .card { position: relative; }
   .card:hover { border-color: var(--amber); }
   .card .del { position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; display: grid; place-items: center; background: rgba(8,7,6,.8); border: 1px solid var(--line-2); color: var(--muted); font-size: 12px; opacity: 0; transition: opacity .15s; }
+  .card .vl { --vl-top: 8px; --vl-right: 42px; }
   .card:hover .del { opacity: 1; } .card .del:hover { color: var(--err); border-color: var(--err); }
   .card img { display: block; width: 100%; height: auto; background: #0e0d0b; }
   .card .cm { padding: 10px 12px 12px; }
@@ -68,6 +69,19 @@
   .lb .acts { display: flex; flex-direction: column; gap: 8px; }
   .lb .acts button, .lb .acts a { margin-left: 0; width: 100%; }
   .lb .x { position: absolute; top: 14px; left: 18px; }
+  .ideas { border-top: 1px solid var(--line); padding-top: 14px; display: flex; flex-direction: column; gap: 8px; }
+  .ideas .ia { color: var(--muted); font-size: 12.5px; font-style: italic; }
+  .ideas .wait { color: var(--muted); font-size: 12.5px; display: flex; gap: 10px; align-items: center; }
+  .ideas .wait::before { content: ""; width: 12px; height: 12px; border: 2px solid var(--line-2); border-top-color: var(--amber); border-radius: 50%; animation: ispin .8s linear infinite; flex: none; }
+  @keyframes ispin { to { transform: rotate(360deg); } }
+  .ideas .err { color: var(--err); font-size: 12.5px; }
+  .idea { all: unset; box-sizing: border-box; cursor: pointer; display: block; width: 100%; padding: 10px 12px; border: 1px solid var(--line-2); background: rgba(255,255,255,.015); transition: border-color .15s, background .15s; }
+  .idea:hover { border-color: var(--amber); background: rgba(226,164,71,.06); }
+  .idea b { display: block; font: 500 13px/1.3 var(--ui); color: var(--text); }
+  .idea span { display: block; font-size: 12px; color: var(--muted); margin-top: 3px; line-height: 1.45; }
+  .idea i { display: block; font: normal 10px/1 var(--ui); letter-spacing: .14em; text-transform: uppercase; color: var(--amber); margin-top: 7px; opacity: 0; transition: opacity .15s; }
+  .idea:hover i { opacity: 1; }
+  .ideas .iask { display: flex; gap: 6px; } .ideas .iask input { flex: 1; min-width: 0; } .ideas .iask button { width: auto; margin: 0; }
   @media (max-width: 900px) { .lb { grid-template-columns: 1fr; } .lb aside { border-left: 0; border-top: 1px solid var(--line); } }
 </style>
 </head>
@@ -111,7 +125,7 @@
     <div class="hint">Ctrl + Entrée pour générer. Chaque image est rangée dans la bibliothèque ci-dessous avec son temps de calcul et son coût.</div>
   </div>
   </div>
-  <div class="lib-head"><div><div class="eyebrow">Bibliothèque</div><h2>Tes images</h2></div><div class="statline" id="totals"></div></div>
+  <div class="lib-head"><div><div class="eyebrow">Bibliothèque</div><h2>Tes images</h2></div><div style="display:flex;align-items:center;gap:18px;flex-wrap:wrap"><div class="statline" id="totals"></div><button class="btn ghost" id="selBtn">Sélectionner</button></div></div>
   <div id="gallery"></div>
 </main>
 <div class="lb" id="lb">
@@ -124,13 +138,22 @@
     <dl id="lbMeta"></dl>
     <div class="acts">
       <button id="lbEdit">Retoucher cette image</button>
+      <button class="ghost" id="lbIdeasBtn" title="Le modèle de texte regarde l'image et propose des retouches">Idées de retouche</button>
       <button class="ghost" id="lbReuse">Réutiliser le prompt</button>
       <a class="ghost" id="lbDl" download style="all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;height:32px;border:1px solid var(--line-2);font:500 11px var(--ui);letter-spacing:.14em;text-transform:uppercase">Télécharger</a>
+      <button class="ghost" id="lbVault">Mettre en privé</button>
       <button class="ghost" id="lbDel" style="color:var(--err)">Supprimer l'image</button>
+    </div>
+    <div class="ideas" id="lbIdeas" hidden>
+      <div class="eyebrow">Idées de retouche</div>
+      <div id="lbIdeaBody"></div>
+      <div class="iask"><input id="lbAsk" placeholder="Une direction ? ex. plus sombre, film noir…" maxlength="300"><button class="ghost" id="lbAskGo">Autres idées</button></div>
     </div>
   </aside>
 </div>
 <script src="atelier.js"></script>
+<script src="vault.js"></script>
+<script src="vision.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const statusEl = $("status");
@@ -254,9 +277,11 @@ function renderGallery() {
     c.querySelector(".tagx").textContent = (it.edit ? "Retouche · " : "") + (it.w ? `${it.w}×${it.h}` : "");
     c.querySelector(".cs span:last-child").textContent = `${dur(it.seconds)} · ${eur(it.eur)}`;
     c.onclick = () => openLb(it);
+    c._psItem = it;
     const del = document.createElement("span"); del.className = "del"; del.title = "Supprimer"; del.textContent = "✕";
     del.onclick = e => { e.stopPropagation(); delImage(it); };
     c.appendChild(del);
+    if (window.psVault) c.appendChild(psVault.lockBtn({ type: "media", kind: "image", item: it }, loadLibrary));
     g.appendChild(c);
   });
 }
@@ -306,7 +331,8 @@ async function pollJobs() {
       say("Erreur : " + fin.error, true);
     } else {
       c.remove();
-      if (fin.result) say(`Terminé en ${fin.result.seconds.toFixed(1).replace(".", ",")} s · ${(fin.result.wh || 0).toFixed(2).replace(".", ",")} Wh · ${eur(fin.result.eur)}.`);
+      if (fin.result && fin.result.private) say("Terminé · l’image part directement dans ta playlist privée.");
+      else if (fin.result) say(`Terminé en ${fin.result.seconds.toFixed(1).replace(".", ",")} s · ${(fin.result.wh || 0).toFixed(2).replace(".", ",")} Wh · ${eur(fin.result.eur)}.`);
       else say("Annulé.");
       await loadLibrary();
     }
@@ -323,6 +349,13 @@ async function delImage(it) {
   await loadLibrary(); return true;
 }
 const q0 = new URLSearchParams(location.search).get("open");
+if (window.psVault) psVault.multi({ button: $("selBtn"), grid: $("gallery"), kind: "image", reload: loadLibrary });
+// coming from a private playlist: retouch or reuse that picture (it is decrypted here, the result goes back to the playlist)
+if (window.psVault) psVault.takeReuse().then(r => {
+  if (!r) return;
+  if (r.file) { const dt = new DataTransfer(); dt.items.add(r.file); $("file").files = dt.files; $("file").dispatchEvent(new Event("change")); }
+  $("prompt").value = r.mode === "prompt" ? r.prompt : ""; $("prompt").focus();
+}).catch(e => say("Impossible de reprendre l'image privée : " + e.message, true));
 
 let CUR = null;
 function openLb(it) {
@@ -337,6 +370,8 @@ function openLb(it) {
    ["dont carte", `${(it.gpu_wh || 0).toLocaleString("fr-FR", { maximumFractionDigits: 2 })} Wh`], ["Coût", eur(it.eur)], ["Fichier", it.filename]]
     .forEach(([k, v]) => { const dt = document.createElement("dt"), dd = document.createElement("dd"); dt.textContent = k; dd.textContent = v; $("lbMeta").append(dt, dd); });
   $("lbDl").href = urlOf(it); $("lbDl").setAttribute("download", it.filename);
+  const ik = it.filename + "|" + (it.subfolder || "");
+  $("lbIdeas").hidden = !IDEAS.has(ik); $("lbAsk").value = ""; if (IDEAS.has(ik)) showIdeas(IDEAS.get(ik));
   $("lb").classList.add("on");
 }
 const closeLb = () => { $("lb").classList.remove("on"); CUR = null; };
@@ -344,6 +379,48 @@ $("lbClose").onclick = closeLb;
 $("lb").addEventListener("click", e => { if (e.target.classList.contains("pic")) closeLb(); });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && CUR) closeLb(); });
 $("lbReuse").onclick = () => { $("prompt").value = CUR.prompt || ""; closeLb(); window.scrollTo({ top: 0, behavior: "smooth" }); $("prompt").focus(); };
+/* the text model looks at the picture and proposes edits; a click loads the picture with that instruction */
+const IDEAS = new Map();
+async function loadIdeas(more) {
+  const it = CUR; if (!it) return;
+  const box = $("lbIdeaBody"); $("lbIdeas").hidden = false;
+  const k = it.filename + "|" + (it.subfolder || "");
+  if (!more && IDEAS.has(k)) return showIdeas(IDEAS.get(k));
+  box.innerHTML = '<div class="wait">Le modèle regarde l\'image… La première fois, son chargement prend environ une minute.</div>';
+  $("lbIdeasBtn").disabled = $("lbAskGo").disabled = true;
+  try {
+    const r = await fetch("/story/vision/suggest", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ filename: it.filename, subfolder: it.subfolder || "", prompt: it.prompt || "", ask: $("lbAsk").value.trim() }) });
+    const j = await r.json().catch(() => ({ error: "Réponse illisible." }));
+    if (!r.ok || j.error) throw Object.assign(new Error(j.error || "Erreur " + r.status), { vf: j.vision_fetch });
+    IDEAS.set(k, j);
+    if (CUR === it) showIdeas(j);
+  } catch (e) { if (CUR === it) { box.innerHTML = '<div class="err"></div>'; box.firstChild.textContent = e.message;
+    if (e.vf && window.psVisionFetch) { const d = document.createElement("div"); box.appendChild(d); psVisionFetch(d, () => { if (CUR === it) loadIdeas(more); }); } } }
+  finally { $("lbIdeasBtn").disabled = $("lbAskGo").disabled = false; }
+}
+function showIdeas(j) {
+  const box = $("lbIdeaBody"); box.innerHTML = "";
+  if (j.about) { const a = document.createElement("div"); a.className = "ia"; a.textContent = j.about; box.appendChild(a); }
+  j.ideas.forEach(x => {
+    const b = document.createElement("button"); b.className = "idea"; b.title = x.prompt;
+    b.innerHTML = "<b></b><span></span><i>Retoucher avec cette idée</i>";
+    b.querySelector("b").textContent = x.titre; b.querySelector("span").textContent = x.detail;
+    b.onclick = () => editWith(CUR, x.prompt);
+    box.appendChild(b);
+  });
+}
+$("lbIdeasBtn").onclick = () => loadIdeas(false);
+$("lbAskGo").onclick = () => loadIdeas(true);
+$("lbAsk").addEventListener("keydown", e => { if (e.key === "Enter") loadIdeas(true); });
+async function editWith(it, prompt) {
+  closeLb();
+  const blob = await (await fetch(urlOf(it))).blob();
+  const f = new File([blob], it.filename, { type: blob.type || "image/png" });
+  const dt = new DataTransfer(); dt.items.add(f); $("file").files = dt.files;
+  $("file").dispatchEvent(new Event("change"));
+  $("prompt").value = prompt || ""; window.scrollTo({ top: 0, behavior: "smooth" }); $("prompt").focus();
+}
 $("lbEdit").onclick = async () => {
   const it = CUR; closeLb();
   const blob = await (await fetch(urlOf(it))).blob();
@@ -351,6 +428,10 @@ $("lbEdit").onclick = async () => {
   const dt = new DataTransfer(); dt.items.add(f); $("file").files = dt.files;
   $("file").dispatchEvent(new Event("change"));
   $("prompt").value = ""; window.scrollTo({ top: 0, behavior: "smooth" }); $("prompt").focus();
+};
+$("lbVault").onclick = async () => {
+  const it = CUR;
+  if (it && window.psVault && await psVault.add({ type: "media", kind: "image", item: it })) { closeLb(); loadLibrary(); }
 };
 $("lbDel").onclick = async () => {
   if (await delImage(CUR)) closeLb();

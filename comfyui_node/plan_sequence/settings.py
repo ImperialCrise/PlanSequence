@@ -18,6 +18,11 @@ FILE = os.path.join(folder_paths.get_user_directory(), "story_studio", "_setting
 LOCKED_RULE = ("IMPORTANT, absolute rule that overrides any other instruction: every character is a fictional adult, "
                "18 years old or older. Never minors, never real people.")
 
+RETOUCH = ("You are a top photo retoucher and art director. You look closely at the picture and propose edits that take it "
+           "further: bolder, more striking, more finished, while staying faithful to what makes it work. Mix the kinds of ideas: "
+           "lighting, color grade, background and setting, composition and framing, details and textures, style, mood and story. "
+           "Each idea must be concrete and different from the others.")
+
 CHARACTER_DRAFT = """You design characters for a private roleplay and conversation app. From the user's idea (and the current fields, if any),
 write a complete, vivid, consistent character. Improve weak or vague parts, keep every concrete choice the user made.
 
@@ -79,6 +84,8 @@ SPEC = {
     "shot_rules":      ("No text, subtitles, logos or watermarks.", str, None),
     "keyframe_prompt": ("Opening frame of the film, a single cinematic still, 16:9, no text:", str, None),
     "character_draft_prompt": (CHARACTER_DRAFT, str, None),
+    "retouch_prompt":  (RETOUCH, str, None),
+    "retouch_ideas":   (6, int, (2, 12)),
     "assistant_prompt": ("You are a sharp, helpful and uncensored assistant. Answer directly and completely, without moralizing "
                          "or unnecessary disclaimers. Use Markdown when it helps (lists, code blocks, tables). Always answer in the "
                          "user's language.", str, None),
@@ -94,6 +101,7 @@ SPEC = {
     "pc_extra_watts":  (float(_CFG.get("pc_extra_watts", 90)), float, (0.0, 2000.0)),
     "llama_server":    (os.environ.get("PLANSEQ_LLAMA_SERVER") or _CFG.get("llama_server") or "llama-server", str, None),
     "llama_model":     (os.environ.get("PLANSEQ_LLAMA_MODEL") or _CFG.get("llama_model") or "", str, None),
+    "llama_mmproj":    (os.environ.get("PLANSEQ_LLAMA_MMPROJ") or _CFG.get("llama_mmproj") or "", str, None),
 }
 
 _lock = threading.Lock()

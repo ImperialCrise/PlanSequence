@@ -58,6 +58,7 @@
   .tile:hover { border-color: var(--amber); }
   .tile .meta { position: absolute; top: 8px; left: 8px; font: 10.5px/1 var(--mono); color: var(--text); background: rgba(0,0,0,.65); padding: 4px 6px; }
   .tile .del { position: absolute; top: 6px; right: 6px; width: 26px; height: 26px; display: grid; place-items: center; background: rgba(8,7,6,.8); border: 1px solid var(--line-2); color: var(--muted); font-size: 12px; opacity: 0; transition: opacity .15s; }
+  .tile .vl { --vl-top: 6px; --vl-right: 38px; --vl-s: 26px; }
   .tile:hover .del { opacity: 1; } .tile .del:hover { color: var(--err); border-color: var(--err); }
   .tile video { width: 100%; height: 100%; object-fit: cover; display: block; }
   .tile .cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 18px 10px 8px; font-size: 12px; color: #ddd; background: linear-gradient(transparent, rgba(0,0,0,.85)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -165,7 +166,7 @@
       </div>
 
       <div class="panel gal">
-        <div class="panel-h"><span>Chutier</span><span>Survole pour lire</span></div>
+        <div class="panel-h"><span>Chutier</span><span style="display:flex;align-items:center;gap:14px"><span>Survole pour lire</span><button class="btn ghost" id="selBtn" style="height:26px;padding:0 10px">Sélectionner</button></span></div>
         <div class="gallery" id="gallery"></div>
       </div>
     </section>
@@ -173,6 +174,7 @@
 </div>
 <div class="toast" id="toast"></div>
 <script src="atelier.js"></script>
+<script src="vault.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const clientId = crypto.randomUUID();
@@ -369,6 +371,7 @@ async function generate() {
     $("go").disabled = false; $("go").dataset.cancel = "1"; $("go").lastChild.textContent = "Annuler";
     const fin = await followJob(current);
     setPct(1);
+    if (fin.private) { $("idle").hidden = false; await loadLibrary(); setStatus("Terminé · la vidéo part directement dans ta playlist privée."); return; }
     show(fin, true);
     await loadLibrary();
     setStatus(`Terminé en ${dur(fin.seconds)} · ${w}×${h} · ${$("dur").value} s · ${(fin.wh || 0).toFixed(1).replace(".", ",")} Wh · ${eur(fin.eur)}`);
@@ -430,6 +433,8 @@ async function loadLibrary() {
     const d = document.createElement("span"); d.className = "del"; d.title = "Supprimer"; d.textContent = "✕";
     d.onclick = e => { e.stopPropagation(); delVideo(it); };
     t.append(v, m, c, d);
+    t._psItem = it;
+    if (window.psVault) t.appendChild(psVault.lockBtn({ type: "media", kind: "video", item: it }, () => gone(it)));
     t.onmouseenter = () => v.play().catch(() => {});
     t.onmouseleave = () => { v.pause(); v.currentTime = 0; };
     t.onclick = () => { show(it, true); setStatus(it.prompt || ""); window.scrollTo({ top: 0, behavior: "smooth" }); };
@@ -439,6 +444,20 @@ async function loadLibrary() {
 async function delVideo(it) {
   if (!await psConfirm("Supprimer cette vidéo ?", "Elle est retirée de la bibliothèque et son fichier part à la Corbeille.", "Supprimer", true)) return;
   await fetch("/story/media/video/delete", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ filename: it.filename, subfolder: it.subfolder }) });
+  gone(it);
+}
+if (window.psVault) psVault.takeReuse().then(r => {
+  if (!r) return;
+  if (r.mode === "start" && r.file) { document.querySelector('[data-m="i2v"]').click(); setImage(r.file); }
+  else if (r.mode === "prompt") $("scene").value = r.prompt;
+  $("scene").focus();
+}).catch(e => setStatus("Impossible de reprendre l'élément privé : " + e.message, true));
+if (window.psVault) psVault.multi({ button: $("selBtn"), grid: $("gallery"), kind: "video", reload: async () => {
+  await loadLibrary();
+  const cur = $("screen").querySelector("video");          // the clip on screen went private: take it off
+  if (cur && !LIB.some(x => cur.src.includes(encodeURIComponent(x.filename)))) { cur.remove(); $("idle").hidden = false; $("dl").hidden = true; }
+} });
+function gone(it) {
   const cur = $("screen").querySelector("video"); if (cur && cur.src.includes(encodeURIComponent(it.filename))) { cur.remove(); $("idle").hidden = false; $("dl").hidden = true; }
   loadLibrary();
 }
@@ -473,7 +492,7 @@ async function restoreVideoJob() {
     busy = true; current = j.p; document.body.classList.add("busy"); $("idle").hidden = true;
     $("go").dataset.cancel = "1"; $("go").lastChild.textContent = "Annuler";
     setStatus((j.meta && j.meta.prompt) || ""); t0 = performance.now(); tick(); timer = setInterval(tick, 500);
-    try { const fin = await followJob(j.p); setPct(1); show(fin, true); await loadLibrary(); setStatus(`Terminé · ${eur(fin.eur)}`); }
+    try { const fin = await followJob(j.p); setPct(1); if (fin.private) { $("idle").hidden = false; setStatus("Terminé · rangée dans ta playlist privée."); return; } show(fin, true); await loadLibrary(); setStatus(`Terminé · ${eur(fin.eur)}`); }
     catch (e) { setStatus("Erreur : " + e.message, true); $("idle").hidden = false; }
     finally { clearInterval(timer); busy = false; current = null; document.body.classList.remove("busy"); delete $("go").dataset.cancel; $("go").lastChild.textContent = goLabel; }
   } catch {}

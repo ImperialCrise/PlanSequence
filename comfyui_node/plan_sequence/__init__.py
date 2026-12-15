@@ -3,6 +3,11 @@
 from . import story_server  # noqa: F401
 from . import story_jobs  # noqa: F401
 from . import story_chat  # noqa: F401
+from . import story_vault
+from . import story_vision
+
+story_vault.setup_comfy()
+story_vision.setup_comfy()
 
 
 async def _no_cache(request, response):

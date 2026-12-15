@@ -118,6 +118,14 @@
           <textarea></textarea>
           <p class="help">L'IA doit rendre un objet JSON avec les clés "name", "tagline", "group", "prompt", "greeting", "expressive", "tics" et "temperature". Change librement la façon de les écrire, mais garde ces clés, sinon les champs ne seront plus remplis.</p>
         </div>
+        <div class="f" data-k="retouch_prompt">
+          <div class="top"><span class="label">Prompt des « Idées de retouche » <i>page Images : le modèle regarde l'image et propose des retouches</i></span><button class="reset" hidden>Par défaut</button></div>
+          <textarea class="short"></textarea>
+          <p class="help">Décris le rôle et le genre d'idées voulues. Le format de réponse (titre, détail, instruction de retouche en anglais) et la règle fixe sont ajoutés automatiquement.</p>
+        </div>
+        <div class="grid">
+          <div class="f" data-k="retouch_ideas"><div class="top"><span class="label">Nombre d'idées de retouche</span><button class="reset" hidden>Défaut</button></div><div class="unit"><input type="number" step="1" min="2" max="12"><span>idées</span></div></div>
+        </div>
         <div class="grid">
           <div class="f" data-k="chat_max_tokens"><div class="top"><span class="label">Longueur max d'une réponse</span><button class="reset" hidden>Défaut</button></div><div class="unit"><input type="number" step="256" min="256" max="32000"><span>tokens</span></div></div>
         </div>
@@ -152,6 +160,8 @@
         <p class="sub">Où se trouvent le serveur llama.cpp et le modèle de texte (fichier .gguf, la première partie s'il est découpé).</p>
         <div class="f" data-k="llama_server"><div class="top"><span class="label">llama-server.exe</span><button class="reset" hidden>Défaut</button></div><input type="text" spellcheck="false"></div>
         <div class="f" data-k="llama_model"><div class="top"><span class="label">Modèle de texte (.gguf)</span><button class="reset" hidden>Défaut</button></div><input type="text" spellcheck="false"></div>
+        <div class="f" data-k="llama_mmproj"><div class="top"><span class="label">Fichier de vision (mmproj .gguf) · optionnel, sinon cherché à côté du modèle</span><button class="reset" hidden>Défaut</button></div><input type="text" spellcheck="false"></div>
+        <div id="visionFetch" style="padding:0 4px 6px"></div>
       </section>
     </div>
   </div>
@@ -161,6 +171,9 @@
 <div class="toast" id="toast"></div>
 
 <script src="atelier.js"></script>
+<script src="vault.js"></script>
+<script src="vision.js"></script>
+<script>psVisionFetch(document.getElementById("visionFetch"));</script>
 <script>
 const $ = id => document.getElementById(id);
 let saved = {}, defaults = {}, locked = "";

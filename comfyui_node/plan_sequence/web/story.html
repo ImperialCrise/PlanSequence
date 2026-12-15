@@ -84,6 +84,10 @@
   #fTitle:focus { background: transparent; border-bottom-color: var(--amber); }
   .form { display: grid; grid-template-columns: 1fr 1fr; gap: 28px 40px; margin-top: 34px; }
   .form .full { grid-column: 1 / -1; }
+  .startpick { display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 10px 12px; border: 1px dashed var(--line-2); transition: border-color .15s, background .15s; }
+  .startpick.drag { border-color: var(--amber); background: rgba(226,164,71,.05); }
+  .startpick img { height: 84px; max-width: 220px; object-fit: cover; border: 1px solid var(--line-2); }
+  .startpick .sh { color: var(--dim); font-size: 12.5px; flex: 1; }
   @media (max-width: 760px) { .form { grid-template-columns: 1fr; } }
   .create-go { display: flex; align-items: center; gap: 22px; margin-top: 40px; padding-top: 26px; border-top: 1px solid var(--line); flex-wrap: wrap; }
   .hint { color: var(--dim); font-size: 12.5px; }
@@ -241,6 +245,12 @@
         <div class="label">Note d'intention <i>optionnel</i></div>
         <textarea id="fIdea" rows="2" placeholder="Une hackeuse fuit une méga-corporation, ambiance néon et pluie, fin ouverte…"></textarea>
       </div>
+      <div class="full">
+        <div class="label">Image de départ <i>optionnel · le film commence sur cette image</i></div>
+        <div class="startpick" id="fStart"><input type="file" id="fStartFile" accept="image/*" hidden><img id="fStartPrev" alt="" hidden>
+          <span class="sh" id="fStartHint">Choisis une image, glisse-la ici ou colle-la (Ctrl+V). Le premier plan part de cette image, et le récit s'écrit autour d'elle.</span>
+          <button class="btn ghost" id="fStartBtn" type="button">Choisir une image</button><button class="btn ghost" id="fStartClear" type="button" hidden>Retirer</button></div>
+      </div>
       <div>
         <div class="label">Durée</div>
         <div class="chips" id="fLen"><button class="chip" data-v="3">0:30</button><button class="chip on" data-v="6">1:00</button><button class="chip" data-v="9">1:30</button><button class="chip" data-v="12">2:00</button></div>
@@ -270,7 +280,7 @@
 <!-- ================= project ================= -->
 <section class="view page" id="project">
   <div class="projbar">
-    <div class="row1"><button class="back" onclick="go('#/films')">← Films</button><span style="display:flex;gap:14px;align-items:center"><span class="saved" id="saved">Enregistré</span><button class="btn ghost danger" id="pDelete">Supprimer le film</button></span></div>
+    <div class="row1"><button class="back" onclick="go('#/films')">← Films</button><span style="display:flex;gap:14px;align-items:center"><span class="saved" id="saved">Enregistré</span><button class="btn ghost" id="pVault" title="Chiffrer le film dans une playlist privée">Mettre en privé</button><button class="btn ghost danger" id="pDelete">Supprimer le film</button></span></div>
     <div id="pKicker"></div>
     <input id="pTitle" spellcheck="false">
     <div id="pSynopsis"></div>
@@ -355,6 +365,7 @@
 
 <div class="toast" id="toast"></div>
 <script src="atelier.js"></script>
+<script src="vault.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const SCENE_SECONDS = 10;
@@ -442,12 +453,14 @@ function posterEl(p, k) {
     const del = document.createElement("span"); del.className = "del"; del.title = "Supprimer le film"; del.textContent = "✕";
     del.onclick = async e => { e.stopPropagation(); if (await deleteFilm(p)) route(); };
     d.appendChild(del);
+    if (window.psVault) d.appendChild(psVault.lockBtn({ type: "film", project: p }, route));
     return d;
 }
 async function deleteFilm(p) {
   if (!await psConfirm("Supprimer ce film ?", `« ${p.title || "Sans titre"} » est supprimé avec tous ses plans et son montage. Les fichiers partent à la Corbeille.`, "Supprimer", true)) return false;
   try { await api(`/story/film/${p.id}/delete`, {}); toast("Film supprimé."); return true; } catch (e) { toast(e.message, true); return false; }
 }
+$("pVault").onclick = async () => { if (P && window.psVault && await psVault.add({ type: "film", project: P })) go("#/films"); };
 $("pDelete").onclick = async () => { if (P && await deleteFilm(P)) go("#/films"); };
 
 /* ================= home ================= */
@@ -491,6 +504,7 @@ async function renderHome() {
     t.onmouseenter = () => v.play().catch(() => {}); t.onmouseleave = () => { v.pause(); v.currentTime = 0; };
     t.onclick = () => location.href = "video.html?open=" + encodeURIComponent(x.filename);
     t.querySelector(".del").onclick = e => { e.stopPropagation(); delMedia("video", x); };
+    if (window.psVault) t.appendChild(psVault.lockBtn({ type: "media", kind: "video", item: x }, renderHome));
     rv.appendChild(t);
   });
   if (!vids.items.length) rv.innerHTML = '<div class="none">Aucune vidéo pour l\'instant. L\'atelier vidéo tourne un plan seul à partir d\'un texte ou d\'une image.</div>';
@@ -503,6 +517,7 @@ async function renderHome() {
     t.querySelector("img").src = mediaUrl(x); t.querySelector(".cap").textContent = x.prompt || "";
     t.onclick = () => location.href = "index.html?open=" + encodeURIComponent(x.filename);
     t.querySelector(".del").onclick = e => { e.stopPropagation(); delMedia("image", x); };
+    if (window.psVault) t.appendChild(psVault.lockBtn({ type: "media", kind: "image", item: x }, renderHome));
     ri.appendChild(t);
   });
   if (!imgs.items.length) ri.innerHTML = '<div class="none">Aucune image pour l\'instant. L\'atelier images crée et retouche des images.</div>';
@@ -515,6 +530,29 @@ async function delMedia(kind, x) {
 
 /* ================= create ================= */
 $("createBtn").onclick = createFilm;
+/* opening image chosen by the user: the film starts on it */
+let START = null;
+function setStart(f) {
+  if (f && !/^image\//.test(f.type)) return toast("Ce fichier n'est pas une image.", true);
+  START = f || null;
+  const pv = $("fStartPrev");
+  if (pv.src) URL.revokeObjectURL(pv.src);
+  pv.hidden = !START; if (START) pv.src = URL.createObjectURL(START); else pv.removeAttribute("src");
+  $("fStartClear").hidden = !START;
+  $("fStartBtn").textContent = START ? "Changer" : "Choisir une image";
+  $("fStartHint").textContent = START ? `${START.name || "Image collée"} · le premier plan part de cette image.` : "Choisis une image, glisse-la ici ou colle-la (Ctrl+V). Le premier plan part de cette image, et le récit s'écrit autour d'elle.";
+  if (START) { $("fKey").checked = true; $("fKey").disabled = true; } else $("fKey").disabled = false;
+}
+$("fStartBtn").onclick = () => $("fStartFile").click();
+$("fStartFile").onchange = () => { setStart($("fStartFile").files[0]); $("fStartFile").value = ""; };
+$("fStartClear").onclick = () => setStart(null);
+$("fStart").addEventListener("dragover", e => { e.preventDefault(); $("fStart").classList.add("drag"); });
+$("fStart").addEventListener("dragleave", () => $("fStart").classList.remove("drag"));
+$("fStart").addEventListener("drop", e => { e.preventDefault(); $("fStart").classList.remove("drag"); const f = [...e.dataTransfer.files].find(x => x.type.startsWith("image/")); if (f) setStart(f); });
+document.addEventListener("paste", e => {
+  if (!location.hash.startsWith("#/new")) return;
+  const f = [...(e.clipboardData?.files || [])].find(x => x.type.startsWith("image/")); if (f) { e.preventDefault(); setStart(f); }
+});
 $("fTitle").addEventListener("keydown", e => { if (e.key === "Enter") createFilm(); });
 async function createFilm() {
   const title = $("fTitle").value.trim();
@@ -525,9 +563,13 @@ async function createFilm() {
   $("createBtn").disabled = true;
   try {
     await api("/story/project/" + p.id, p);
+    if (START) {
+      const r = await fetch(`/story/project/${p.id}/start`, { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: START });
+      if (!r.ok) { let m = "L'image de départ n'a pas pu être envoyée."; try { m = (await r.json()).error || m; } catch {} throw new Error(m); }
+    }
     await api("/story/job", { type: "write", p: p.id });
     if (p.autoshoot) await api("/story/job", { type: "shoot", p: p.id });
-    $("fTitle").value = ""; $("fIdea").value = "";
+    $("fTitle").value = ""; $("fIdea").value = ""; setStart(null);
     go("#/p/" + p.id);
   } catch (e) { toast(e.message, true); }
   finally { $("createBtn").disabled = false; }
@@ -575,7 +617,7 @@ function render() {
   $("assembleBtn").disabled = busy || !P.scenes.some(x => x.clip);
   $("playBtn").disabled = !P.scenes.some(x => x.clip);
   if (P.film) { $("dlBtn").hidden = false; $("dlBtn").href = urlOf(P.film); $("dlBtn").setAttribute("download", P.film.filename); } else $("dlBtn").hidden = true;
-  ["eRewrite", "eShoot", "eDel", "eLeft", "eRight", "pDelete"].forEach(x => $(x).disabled = busy);
+  ["eRewrite", "eShoot", "eDel", "eLeft", "eRight", "pDelete", "pVault"].forEach(x => $(x).disabled = busy);
   ["eTitle", "eRecit", "ePlan", "eDial", "eSons"].forEach(x => $(x).readOnly = busy);
 }
 

@@ -70,6 +70,11 @@ def _set(pid, **kw):
 
 def _event(kind, pid, title, text):
     global _event_id
+    try:
+        if not pid.startswith(("m_", "c_")) and _load(pid).get("private"):
+            title = "Film privé"                    # desktop notifications never show a private title
+    except Exception:
+        pass
     _event_id += 1
     EVENTS.append({"id": _event_id, "type": kind, "p": pid, "title": title, "text": text, "t": time.time()})
     del EVENTS[:-50]
@@ -306,7 +311,11 @@ async def job_write(job):
             q["script"] = S.undash(full)
             _save(q)
 
-    full = await _stream(job, pid, [{"role": "system", "content": S.system_prompt()}, {"role": "user", "content": user}], on_text)
+    from . import story_vision
+    if p.get("start_image"):
+        _set(pid, phase="Lecture de l'image de départ", detail="Le modèle regarde ton image…")
+    content = await story_vision.writer_content(p, user)
+    full = await _stream(job, pid, [{"role": "system", "content": S.system_prompt()}, {"role": "user", "content": content}], on_text)
     parsed = parse_story(S.undash(full))
     if not parsed["scenes"]:
         raise RuntimeError("Le modèle n'a pas rendu de plans lisibles. Relance l'écriture.")
@@ -625,10 +634,18 @@ async def job_media(job):
     item = dict(meta, filename=f["filename"], subfolder=f.get("subfolder", ""), type=f.get("type", "output"),
                 prompt=str(meta.get("prompt") or "")[:4000], t=time.time(), seconds=round(secs, 2),
                 wh=round(m.get("wh", 0), 4), gpu_wh=round(m.get("gpu_wh", 0), 4), eur=round(m.get("eur", 0), 6))
-    with _img_lock:
-        items = _media(kind)
-        items.insert(0, item)
-        _save_media(kind, items)
+    if meta.get("private"):
+        # private mode: never in the open library, the page encrypts it into the playlist
+        from . import story_vault
+        item.pop("private", None)
+        item.pop("private_wipe", None)
+        story_vault.add_pending(meta["private"], kind, item, meta.get("private_wipe") or [])
+        item = dict(item, private=True)
+    else:
+        with _img_lock:
+            items = _media(kind)
+            items.insert(0, item)
+            _save_media(kind, items)
     _set(pid, result=item)
     if kind == "video":
         _event("video", pid, "Vidéo", f"Ta vidéo est prête ({dur_txt(secs)} de calcul).")
@@ -902,28 +919,36 @@ async def media_list(request):
     return web.json_response({"items": items, "total": tot})
 
 
+def media_take(kind, filename, subfolder=""):
+    """Removes an item from a library list; returns the paths of its files (not deleted here)."""
+    def hit(i):
+        return i["filename"] == filename and i.get("subfolder", "") == (subfolder or "")
+    with _img_lock:
+        items = _media(kind)
+        gone = [i for i in items if hit(i)]
+        _save_media(kind, [i for i in items if not hit(i)])
+    return [ss._output_path(i) for i in gone]
+
+
+def media_add(kind, entry):
+    with _img_lock:
+        items = _media(kind)
+        items.insert(0, entry)
+        _save_media(kind, items)
+
+
 @routes.post("/story/media/{kind}/delete")
 async def media_delete(request):
     """Removes an item from the library and sends its file to the Recycle Bin."""
     kind = _kind(request)
     j = await request.json()
-
-    def hit(i):
-        return i["filename"] == j.get("filename") and i.get("subfolder", "") == j.get("subfolder", "")
-    with _img_lock:
-        items = _media(kind)
-        gone = [i for i in items if hit(i)]
-        _save_media(kind, [i for i in items if not hit(i)])
-    n = await asyncio.to_thread(recycle, [ss._output_path(i) for i in gone])
+    paths = media_take(kind, j.get("filename"), j.get("subfolder", ""))
+    n = await asyncio.to_thread(recycle, paths)
     return web.json_response({"ok": True, "recycled": n})
 
 
-@routes.post("/story/film/{pid}/delete")
-async def film_delete(request):
-    """Deletes a film: project, clips, assembled film, opening image and continuity frames (to the Recycle Bin)."""
-    pid = ss._safe_id(request.match_info["pid"])
-    if pid in busy_pids():
-        return web.json_response({"error": "Ce film est en cours de travail : arrête-le d'abord."}, status=409)
+def film_files(pid):
+    """Every file of a film: project, clips, assembled film, opening image and continuity frames."""
     path = os.path.join(ss.PROJECTS_DIR, pid + ".json")
     if not os.path.exists(path):
         raise web.HTTPNotFound()
@@ -938,6 +963,16 @@ async def film_delete(request):
         files.append(ss._output_path(p["film"]))
     if p.get("key"):
         files.append(os.path.join(folder_paths.get_output_directory(), *p["key"].replace(" [output]", "").split("/")))
+    return files
+
+
+@routes.post("/story/film/{pid}/delete")
+async def film_delete(request):
+    """Deletes a film: project, clips, assembled film, opening image and continuity frames (to the Recycle Bin)."""
+    pid = ss._safe_id(request.match_info["pid"])
+    if pid in busy_pids():
+        return web.json_response({"error": "Ce film est en cours de travail : arrête-le d'abord."}, status=409)
+    files = film_files(pid)
     n = await asyncio.to_thread(recycle, files)
     STATUS.pop(pid, None)
     return web.json_response({"ok": True, "recycled": n})

@@ -85,8 +85,10 @@ async def start_llm():
     mm.soft_empty_cache(True)
     if not _ours_running():
         log = open(LLAMA_LOG, "w", encoding="utf-8", errors="replace")
+        from . import story_vision
+        mmproj = story_vision.find_mmproj()          # vision file: lets the model read pictures
         _proc = subprocess.Popen(
-            [exe, "-m", model,
+            [exe, "-m", model] + (["--mmproj", mmproj] if mmproj else []) + [
              "--host", "127.0.0.1", "--port", "8080", "-c", str(S.get("context")), "--fit", "on", "-fa", "on",
              "--jinja", "--temp", "0.8", "--top-k", "20", "--top-p", "0.95", "--min-p", "0"]
             + (["--reasoning-budget", "0"] if S.get("reasoning") == "off" else ["--reasoning-effort", S.get("reasoning")]),
@@ -151,12 +153,16 @@ def _safe_id(pid):
 
 @routes.get("/story/projects")
 async def projects(request):
+    """Films. A film made in private mode (p["private"] = playlist id) is listed only for the page in that mode."""
+    priv = request.query.get("private", "")
     out = []
     for f in os.listdir(PROJECTS_DIR):
         if f.endswith(".json") and not f.startswith("_"):
             try:
                 with open(os.path.join(PROJECTS_DIR, f), encoding="utf-8") as fh:
                     p = json.load(fh)
+                if (p.get("private") or "") != priv:      # private mode: its films only; open mode: the open ones
+                    continue
                 poster = None
                 if p.get("key"):
                     poster = {"name": p["key"], "type": "output"}
@@ -169,7 +175,7 @@ async def projects(request):
                             "stats": p.get("stats"), "quality": p.get("quality"),
                             "scenes": len(p.get("scenes", [])),
                             "done": sum(1 for s in p.get("scenes", []) if s.get("clip")),
-                            "film": bool(p.get("film"))})
+                            "film": bool(p.get("film")), "private": bool(p.get("private"))})
             except Exception:
                 pass
     out.sort(key=lambda x: x["updated"], reverse=True)
@@ -196,7 +202,7 @@ async def project_save(request):
     if os.path.exists(old):
         with open(old, encoding="utf-8") as fh:
             prev = json.load(fh)
-        for k in ("stats", "film", "key"):          # owned by the server, never overwritten by the page
+        for k in ("stats", "film", "key", "start_image", "private"):          # owned by the server, never overwritten by the page
             if k in prev and k not in data:
                 data[k] = prev[k]
         if "stats" in prev:
