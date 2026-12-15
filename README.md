@@ -32,6 +32,7 @@
 | **Coûts** | Tokens écrits, temps de calcul, énergie (puissance de la carte graphique **mesurée** + estimation pour le reste du PC) et coût en électricité selon ton tarif heures pleines / heures creuses, par film, par image et au total. |
 | **Accueil** | Toutes tes bibliothèques en rangées : le dernier film en grand, puis les films, les vidéos et les images. Chaque élément se supprime d'un clic (les fichiers partent à la Corbeille). |
 | **Moteur** | En haut à droite : la VRAM utilisée, les modèles chargés (avec leur taille et leur précision), le modèle de texte, et des boutons pour charger ou décharger chacun d'eux. |
+| **Réglages** | Une page pour éditer le prompt système du scénariste, le format du découpage, les consignes ajoutées à chaque plan et à l'image d'ouverture, la température, la longueur, le contexte et la réflexion du modèle de texte, ton tarif d'électricité et les chemins des modèles. Une règle reste fixe : personnages adultes et fictifs, jamais de personnes réelles. |
 | **Vidéo & Images** | Deux ateliers en plus : vidéo seule (texte ou image → vidéo, MiniMax-H3 ou LTX-2.5) et images avec retouche (Qwen-Image 2.1), rangées dans une bibliothèque avec le temps de calcul et le coût de chacune. |
 
 <table>
@@ -94,7 +95,7 @@ cd PlanSequence
 
 L'installateur copie l'extension dans `ComfyUI\custom_nodes\plan_sequence`, installe `pywebview` et `pystray` dans le Python de ComfyUI, copie l'application dans `PlanSequence\` et crée l'icône **Plan-Séquence** sur le Bureau.
 
-Renseigne ensuite `ComfyUI\custom_nodes\plan_sequence\config.json` :
+Indique ensuite les chemins de `llama-server.exe` et du modèle de texte dans **Réglages** (ou directement dans `ComfyUI\custom_nodes\plan_sequence\config.json`) :
 
 ```json
 {
@@ -115,8 +116,9 @@ Renseigne ensuite `ComfyUI\custom_nodes\plan_sequence\config.json` :
 ```
 comfyui_node/plan_sequence/   extension ComfyUI
   story_server.py             modèle de texte, projets, dernière image, montage
-  story_jobs.py               file de tâches : écriture, tournage, montage, mesure d'énergie
-  web/                        story.html (Récit), video.html, index.html (Images), design commun
+  story_jobs.py               file de tâches : écriture, tournage, montage, images, vidéos, mesure d'énergie
+  settings.py                 réglages (prompts système, modèle de texte, électricité, chemins)
+  web/                        story.html (Accueil, Films), video.html, index.html (Images), settings.html, design commun
 launcher/
   plan_sequence_app.pyw       application : chargement, fenêtre native, icône, notifications
 install.ps1                   installation sur un ComfyUI portable

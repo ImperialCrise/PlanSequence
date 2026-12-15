@@ -111,3 +111,7 @@ select option { background: #161412; color: #ece6dc; }
 .eng-btn { view-transition-name: engine; }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .16s; }
 ::view-transition-group(topbar), ::view-transition-group(engine) { animation-duration: 0s; }
+
+.set-btn { display: inline-flex; align-items: center; gap: 8px; margin-right: 8px; text-decoration: none; }
+.set-btn.on { color: var(--text); border-color: var(--amber); }
+.set-btn svg { flex: none; }

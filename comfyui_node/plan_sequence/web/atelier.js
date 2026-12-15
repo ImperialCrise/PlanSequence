@@ -76,7 +76,14 @@
   const panel = document.createElement("div"); panel.className = "eng";
   function mount() {
     const q = document.querySelector("[data-quit]");
-    if (q && q.parentNode) q.parentNode.insertBefore(btn, q);
+    if (q && q.parentNode) {
+      q.parentNode.insertBefore(btn, q);
+      const set = document.createElement("a");
+      set.href = "settings.html"; set.className = "btn ghost set-btn"; set.title = "Prompts système, modèle de texte, électricité, chemins";
+      set.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>Réglages';
+      if (location.pathname.endsWith("/settings.html")) set.classList.add("on");
+      q.parentNode.insertBefore(set, q);
+    }
     document.body.appendChild(panel);
     render();                                             // cached state: no flash of "…" when changing page
     requestAnimationFrame(() => requestAnimationFrame(() => { const b = document.getElementById("engBar"); if (b) b.style.transition = ""; }));

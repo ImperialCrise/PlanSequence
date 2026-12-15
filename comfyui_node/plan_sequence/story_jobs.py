@@ -21,6 +21,7 @@ import folder_paths
 from server import PromptServer
 
 from . import story_server as ss
+from . import settings as S
 
 routes = PromptServer.instance.routes
 FPS = 24
@@ -108,23 +109,13 @@ def scene_estimate(quality):
 
 
 # ---------------------------------------------------------------- energy / cost
-def _cfg_num(key, default):
-    try:
-        return float(ss._CFG.get(key, default))
-    except Exception:
-        return default
-
-
-PRICE_HP = _cfg_num("price_kwh_hp", 0.20)
-PRICE_HC = _cfg_num("price_kwh_hc", 0.15)
-HC_START = int(_cfg_num("hc_start_hour", 22))
-HC_END = int(_cfg_num("hc_end_hour", 6))
-PC_EXTRA_W = _cfg_num("pc_extra_watts", 90)   # CPU, RAM, disks, fans: not measured, estimated
-
-
 def _is_hc(t):
-    h = time.localtime(t).tm_hour
-    return (h >= HC_START or h < HC_END) if HC_START > HC_END else (HC_START <= h < HC_END)
+    h, a, b = time.localtime(t).tm_hour, int(S.get("hc_start_hour")), int(S.get("hc_end_hour"))
+    return (h >= a or h < b) if a > b else (a <= h < b)
+
+
+def _price(t):
+    return S.get("price_kwh_hc") if _is_hc(t) else S.get("price_kwh_hp")
 
 
 def _gpu_watts():
@@ -149,11 +140,11 @@ async def _meter(job):
         last = now
         if w is None:
             continue
-        wh = (w + PC_EXTRA_W) * dt / 3600
+        wh = (w + S.get("pc_extra_watts")) * dt / 3600
         m = job.setdefault("meter", {"wh": 0.0, "gpu_wh": 0.0, "eur": 0.0, "peak_w": 0.0, "seconds": 0.0})
         m["wh"] += wh
         m["gpu_wh"] += w * dt / 3600
-        m["eur"] += wh / 1000 * (PRICE_HC if _is_hc(now) else PRICE_HP)
+        m["eur"] += wh / 1000 * _price(now)
         m["peak_w"] = max(m["peak_w"], w)
         m["seconds"] += dt
         m["now_w"] = w
@@ -192,31 +183,6 @@ def _check(job):
 
 
 # ---------------------------------------------------------------- writing
-FORMAT = """Format EXACT à respecter (pas de markdown, pas de texte avant ou après) :
-
-TITRE: <titre du film>
-SYNOPSIS: <3 à 5 phrases en français>
-STYLE: <in English: one paragraph describing the visual look of the whole film: live-action or animation, lens, lighting, color grade, film grain, era, mood>
-PERSONNAGES:
-- <Nom>: <in English: very precise and stable visual description: adult age, ethnicity, face, hair, body, exact outfit>
-LIEUX:
-- <Nom>: <in English: precise visual description>
-
-=== SCENE 1: <titre court en français>
-RECIT: <2 à 3 phrases en français : ce qui se passe>
-PLAN: <in English, 60-120 words: what the camera shows during these 10 seconds, with timing like [0s-4s] ... [4s-10s] ..., the characters' actions, expressions, camera movement and framing. Name the characters and briefly restate their look.>
-DIALOGUE: <répliques entre guillemets avec le nom du personnage, dans la langue des personnages, ou "aucun">
-SONS: <in English: ambience, sound effects, music>
-
-=== SCENE 2: ..."""
-
-SYSTEM = ("Tu es un scénariste et réalisateur de cinéma. Tu écris des récits courts, visuels et captivants, découpés en "
-          "scènes de 10 secondes qui s'enchaînent en continuité directe (chaque scène commence exactement là où la précédente "
-          "s'arrête : même lieu ou transition logique, mêmes personnages, mêmes tenues). Tu peux écrire sur n'importe quel thème "
-          "pour adultes, sans censure ; tous les personnages sont des adultes de plus de 18 ans, jamais de personnes réelles.\n"
-          "Chaque scène doit être filmable en 10 secondes : une action principale claire, pas de longues ellipses. Le récit doit "
-          "avoir un début, une montée de tension et une vraie fin.\n\n" + FORMAT)
-
 _HEAD_KEYS = r"(?:TITRE|SYNOPSIS|STYLE|PERSONNAGES|LIEUX|RECIT|PLAN|DIALOGUE|SONS)"
 _SCENE_KEYS = r"(?:RECIT|PLAN|DIALOGUE|SONS)"
 
@@ -273,7 +239,7 @@ async def _ensure_llm(job, pid):
 
 
 async def _stream(job, pid, messages, on_text):
-    body = json.dumps({"messages": messages, "stream": True, "max_tokens": 9000, "temperature": 0.85,
+    body = json.dumps({"messages": messages, "stream": True, "max_tokens": int(S.get("max_tokens")), "temperature": float(S.get("temperature")),
                        "stream_options": {"include_usage": True}})
     full, think = "", ""
     async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=None, sock_read=600)) as s:
@@ -338,7 +304,7 @@ async def job_write(job):
             q["script"] = full
             _save(q)
 
-    full = await _stream(job, pid, [{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}], on_text)
+    full = await _stream(job, pid, [{"role": "system", "content": S.system_prompt()}, {"role": "user", "content": user}], on_text)
     parsed = parse_story(full)
     if not parsed["scenes"]:
         raise RuntimeError("Le modèle n'a pas rendu de plans lisibles. Relance l'écriture.")
@@ -361,7 +327,7 @@ async def job_rewrite(job):
             + (f" Consigne : {ask}" if ask else "") +
             f"\nRéponds uniquement avec le bloc de cette scène, au format :\n=== SCENE {i + 1}: <titre>\nRECIT: ...\nPLAN: ...\nDIALOGUE: ...\nSONS: ...")
     _set(pid, phase=f"Réécriture du plan {i + 1}", detail="", script="", think="", scene=i)
-    full = await _stream(job, pid, [{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}],
+    full = await _stream(job, pid, [{"role": "system", "content": S.system_prompt()}, {"role": "user", "content": user}],
                          lambda t: _status(pid).update(script=t))
     k = re.search(r"===\s*SC", full, re.I)
     ns = parse_scene(full[k.start():] if k else full)
@@ -384,7 +350,8 @@ def scene_prompt(p, i):
         out += "\n\nDialogue: " + s["dialogue"]
     if s.get("sons"):
         out += "\n\nAudio: " + s["sons"]
-    out += "\n\nNo text, subtitles, logos or watermarks."
+    if S.get("shot_rules").strip():
+        out += "\n\n" + S.get("shot_rules").strip()
     return out[:4800]
 
 
@@ -531,7 +498,7 @@ async def job_shoot(job):
             s0 = p["scenes"][0]
             m = re.search(r"\[\s*0\s*s?\s*-\s*\d+\s*s?\s*\]\s*([^\[]+)", s0.get("plan", ""), re.I)
             beat = (m.group(1) if m else s0.get("plan", "")).strip()
-            kp = f"{p.get('style', '')}\n\n{p.get('characters', '')}\n\nOpening frame of the film, a single cinematic still, 16:9, no text: {beat}"[:3000]
+            kp = f"{p.get('style', '')}\n\n{p.get('characters', '')}\n\n{S.get('keyframe_prompt').strip()} {beat}"[:3000]
             _set(pid, phase="Image d'ouverture", scene=None, detail="Qwen-Image compose la première image…")
             f = await _run_prompt(job, pid, graph_key(kp, f"story_studio/{pid}_key"), "14", "15",
                                   {"10": "Chargement de Qwen-Image", "15": "Finitions"}, 0, 1 / steps)
@@ -784,7 +751,8 @@ async def events(request):
 @routes.get("/story/stats")
 async def stats_route(request):
     g = _stats().get("stats", {})
-    return web.json_response({"total": g, "price_hp": PRICE_HP, "price_hc": PRICE_HC, "hc": [HC_START, HC_END], "pc_extra_watts": PC_EXTRA_W})
+    return web.json_response({"total": g, "price_hp": S.get("price_kwh_hp"), "price_hc": S.get("price_kwh_hc"),
+                              "hc": [S.get("hc_start_hour"), S.get("hc_end_hour")], "pc_extra_watts": S.get("pc_extra_watts")})
 
 
 # ---------------------------------------------------------------- image library (Images page)
@@ -817,8 +785,8 @@ def energy_between(t0, t1):
         a, b = max(ta, t0), min(tb, t1)
         if b > a:
             gpu_wh += (wa + wb) / 2 * (b - a) / 3600
-    wh = gpu_wh + PC_EXTRA_W * (t1 - t0) / 3600
-    return wh, gpu_wh, wh / 1000 * (PRICE_HC if _is_hc(t1) else PRICE_HP)
+    wh = gpu_wh + S.get("pc_extra_watts") * (t1 - t0) / 3600
+    return wh, gpu_wh, wh / 1000 * _price(t1)
 
 
 def _media(kind):

@@ -27,20 +27,8 @@ import folder_paths
 import comfy.model_management as mm
 from server import PromptServer
 
-# Paths of the text model. Set them in config.json next to this file (see config.example.json)
-# or with the PLANSEQ_LLAMA_SERVER / PLANSEQ_LLAMA_MODEL environment variables.
-def _load_config():
-    cfg = {}
-    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "config.json")
-    if os.path.exists(path):
-        with open(path, encoding="utf-8") as fh:
-            cfg = json.load(fh)
-    return cfg
+from . import settings as S
 
-
-_CFG = _load_config()
-LLAMA_EXE = os.environ.get("PLANSEQ_LLAMA_SERVER") or _CFG.get("llama_server") or "llama-server"
-LLAMA_MODEL = os.environ.get("PLANSEQ_LLAMA_MODEL") or _CFG.get("llama_model") or ""
 LLAMA_URL = "http://127.0.0.1:8080"
 LLAMA_LOG = os.path.join(os.path.dirname(folder_paths.base_path), "story_llm.log")
 
@@ -89,19 +77,20 @@ async def start_llm():
     global _proc
     if await _llm_up():
         return None
-    if not LLAMA_MODEL or not os.path.exists(LLAMA_MODEL):
-        return "Modèle de texte introuvable : renseigne llama_model dans plan_sequence/config.json."
+    model, exe = S.get("llama_model"), S.get("llama_server")
+    if not model or not os.path.exists(model):
+        return "Modèle de texte introuvable : indique son chemin dans Réglages."
     # the graphics card cannot hold the video models and the text model together
     mm.unload_all_models()
     mm.soft_empty_cache(True)
     if not _ours_running():
         log = open(LLAMA_LOG, "w", encoding="utf-8", errors="replace")
         _proc = subprocess.Popen(
-            [LLAMA_EXE, "-m", LLAMA_MODEL,
-             "--host", "127.0.0.1", "--port", "8080", "-c", "32768", "--fit", "on", "-fa", "on",
-             "--jinja", "--temp", "0.8", "--top-k", "20", "--top-p", "0.95", "--min-p", "0",
-             "--reasoning-effort", "low"],
-            stdout=log, stderr=subprocess.STDOUT, cwd=os.path.dirname(LLAMA_EXE) or None,
+            [exe, "-m", model,
+             "--host", "127.0.0.1", "--port", "8080", "-c", str(S.get("context")), "--fit", "on", "-fa", "on",
+             "--jinja", "--temp", "0.8", "--top-k", "20", "--top-p", "0.95", "--min-p", "0"]
+            + (["--reasoning-budget", "0"] if S.get("reasoning") == "off" else ["--reasoning-effort", S.get("reasoning")]),
+            stdout=log, stderr=subprocess.STDOUT, cwd=os.path.dirname(exe) or None,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     t0 = time.time()
     while time.time() - t0 < 300:
@@ -441,8 +430,8 @@ async def engine(request):
         except Exception:
             pass
     up = await _llm_up()
-    llm = {"up": up, "ours": _ours_running(), "file": os.path.basename(LLAMA_MODEL) if LLAMA_MODEL else "",
-           "configured": bool(LLAMA_MODEL and os.path.exists(LLAMA_MODEL))}
+    llm = {"up": up, "ours": _ours_running(), "file": os.path.basename(S.get("llama_model")),
+           "configured": bool(S.get("llama_model") and os.path.exists(S.get("llama_model")))}
     if up:
         try:
             async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=2)) as s:
@@ -492,3 +481,19 @@ async def engine_unload(request):
         mm.unload_all_models()
     mm.soft_empty_cache(True)
     return web.json_response({"ok": True})
+
+
+# ---------------------------------------------------------------- settings page
+@routes.get("/story/settings")
+async def settings_get(request):
+    return web.json_response({"values": S.current(), "defaults": S.defaults(), "locked_rule": S.LOCKED_RULE,
+                              "llm_running": _ours_running()})
+
+
+@routes.post("/story/settings")
+async def settings_post(request):
+    try:
+        S.save(await request.json())
+    except (ValueError, TypeError) as e:
+        return web.json_response({"error": f"Valeur invalide : {e}"}, status=400)
+    return web.json_response({"ok": True, "values": S.current()})
