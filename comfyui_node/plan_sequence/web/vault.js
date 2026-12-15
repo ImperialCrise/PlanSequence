@@ -602,6 +602,7 @@
     if (PM && Date.now() - (Number(sessionStorage.getItem("ps_private_last")) || 0) > IDLE) { leavePrivate(); if (V.classList.contains("on")) closeWin(); psToastV("Mode privé verrouillé après 20 minutes sans activité."); }
   }, 15000);
   function paintPrivate() {
+    placeBtn();
     document.body.classList.toggle("ps-private", !!PM);
     const tb = document.querySelector(".topbar"); V.style.setProperty("--vlt-top", (PM && tb ? tb.getBoundingClientRect().bottom : 0) + "px");
     vbtn.classList.toggle("pv-on", !!PM);
@@ -736,10 +737,15 @@
   vbtn.className = "eng-btn"; vbtn.title = "Privé : tes playlists chiffrées, protégées par mot de passe";
   vbtn.innerHTML = LOCK.replace("<svg ", '<svg style="width:14px;height:14px" ') + "<span>Privé</span>";
   vbtn.onclick = openWin;
-  const mount = () => {
-    document.body.appendChild(V);
+  // the button is in the top bar only while the private mode is on (badge + lock); otherwise the playlists open from Réglages
+  function placeBtn() {
+    if (!PM) { vbtn.remove(); return; }
+    if (vbtn.isConnected) return;
     const ref = document.querySelector(".pano-btn") || document.querySelector(".eng-btn");
     if (ref && ref.parentNode) ref.parentNode.insertBefore(vbtn, ref);
+  }
+  const mount = () => {
+    document.body.appendChild(V);
     PM_READY.then(() => { paintPrivate(); sweep(); });
   };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => setTimeout(mount, 20)); else setTimeout(mount, 20);
