@@ -285,9 +285,9 @@ async def job_chat(job):
     else:
         system = (f"{ch['prompt'].strip()}\n\nYou are {ch['name']}. Stay in character at all times, write only {ch['name']}'s "
                   f"replies (never the user's), and answer in the user's language.\n"
-                  "Formatting: write actions, gestures, expressions and descriptions in italics between single asterisks "
-                  "(*she tilts her head*), on their own line or inside a reply, and write spoken words as plain text "
-                  "starting with an em dash (— like this). Never put dialogue between asterisks.").strip()
+                  "Formatting: put each action, gesture or description on its own line, entirely between single asterisks "
+                  "(*He looks up from his screen.*), and write what the character says as plain text on separate lines, without "
+                  "asterisks or quotes. Keep actions short; mostly let the character talk. Never put dialogue between asterisks.").strip()
     system = f"{system}\n\n{CHAT_RULE}"
     ctx = int(S.get("context"))
     max_tokens = min(int(S.get("chat_max_tokens")), max(512, ctx // 3))
