@@ -178,6 +178,18 @@
   .swatches i.on { border-color: var(--text); }
   .editor .acts { display: flex; gap: 8px; margin-top: auto; padding-top: 16px; border-top: 1px solid var(--line); }
   .editor .help { color: var(--dim); font-size: 12px; margin-top: 6px; }
+  .ai { border: 1px solid rgba(226,164,71,.35); border-radius: 14px; padding: 14px 14px 12px; background: radial-gradient(120% 140% at 0% 0%, rgba(226,164,71,.12), transparent 60%), var(--s2); }
+  .ai-h { display: flex; align-items: center; gap: 8px; font: 600 12px/1 var(--ui); letter-spacing: .14em; text-transform: uppercase; color: var(--amber); margin-bottom: 10px; }
+  .ai-h svg { width: 16px; height: 16px; }
+  .ai textarea { min-height: 56px; background: rgba(11,10,9,.6); border-radius: 10px; font: 13.5px/1.5 var(--body); }
+  .ai-f { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; font-size: 12px; color: var(--dim); }
+  .ai-go { all: unset; cursor: pointer; flex: none; height: 34px; padding: 0 18px; border-radius: 999px; background: var(--amber); color: #170f03; font: 600 12.5px/34px var(--ui); transition: background .15s, opacity .15s; }
+  .ai-go:hover { background: var(--amber-2); }
+  .ai-go.busy { background: var(--s3); color: var(--muted); }
+  .ai.run { animation: aiglow 1.6s ease-in-out infinite; }
+  @keyframes aiglow { 50% { border-color: rgba(226,164,71,.8); box-shadow: 0 0 24px rgba(226,164,71,.12); } }
+  .filled { animation: filled 1s ease; }
+  @keyframes filled { from { border-color: var(--amber); box-shadow: 0 0 0 3px rgba(226,164,71,.18); filter: blur(2px); } }
   .range { display: flex; align-items: center; gap: 12px; } .range input { flex: 1; accent-color: var(--amber); } .range b { font: 12px var(--mono); min-width: 80px; text-align: right; color: var(--muted); font-weight: 400; }
 </style>
 </head>
@@ -230,6 +242,11 @@
 <div class="editor" id="editor">
   <div class="panel">
     <div class="row"><span class="av xl" id="eAv">?</span><div><div class="eyebrow" id="eKicker">Nouveau personnage</div><h3 id="eHead">Personnage</h3></div></div>
+    <div class="ai">
+      <div class="ai-h"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l1.8 5.6L19.5 9.5l-5.7 1.9L12 17l-1.8-5.6L4.5 9.5l5.7-1.9z"/><path d="M19 15l.8 2.3 2.2.7-2.2.8L19 21l-.8-2.2-2.2-.8 2.2-.7z" opacity=".7"/></svg><span id="aiTitle">Créer avec l'IA</span></div>
+      <textarea id="aiIdea" rows="2" placeholder="Ex. : une prof de philo sarcastique de 45 ans qui vit à Lyon et répond par des questions"></textarea>
+      <div class="ai-f"><span id="aiState">Décris le personnage en une phrase, l'IA remplit tout le reste.</span><button class="ai-go" id="aiGo" type="button">Générer</button></div>
+    </div>
     <div><div class="label">Nom</div><input type="text" id="eName" maxlength="60" placeholder="Lena Varga"></div>
     <div><div class="label">Accroche <i>une ligne, visible sur sa carte</i></div><input type="text" id="eTag" maxlength="120" placeholder="Pilote de course désabusée, 34 ans"></div>
     <div><div class="label">Catégorie</div><select id="eGroup"></select></div>
@@ -679,11 +696,57 @@ function editChar(c) {
   $("eName").value = c ? c.name : ""; $("eTag").value = c ? c.tagline : ""; $("ePrompt").value = c ? c.prompt : ""; $("eGreet").value = c ? c.greeting : "";
   $("eGroup").innerHTML = GROUPS.map(g => `<option>${g}</option>`).join(""); $("eGroup").value = c && GROUPS.includes(c.group) ? c.group : "Mes personnages";
   $("eTemp").value = c && c.temperature != null ? c.temperature : 0.85; $("eDel").hidden = !c;
-  paintEditor(); $("editor").classList.add("on"); setTimeout(() => $("eName").focus(), 50);
+  aiStop(); $("aiIdea").value = ""; aiLabel();
+  paintEditor(); $("editor").classList.add("on"); setTimeout(() => (c ? $("eName") : $("aiIdea")).focus(), 50);
 }
 ["eName", "eTemp"].forEach(id => $(id).addEventListener("input", paintEditor));
-$("eCancel").onclick = () => $("editor").classList.remove("on");
-$("editor").addEventListener("click", e => { if (e.target === $("editor")) $("editor").classList.remove("on"); });
+$("eCancel").onclick = () => { aiStop(); $("editor").classList.remove("on"); };
+
+/* ---- "Créer avec l'IA": describe the character, the text model fills (or improves) every field ---- */
+let aiJob = null, aiT = null;
+const hasFields = () => ["eName", "eTag", "ePrompt", "eGreet"].some(id => $(id).value.trim());
+function aiLabel() {
+  const imp = hasFields();
+  $("aiTitle").textContent = imp ? "Améliorer avec l'IA" : "Créer avec l'IA";
+  if (!aiJob) { $("aiGo").textContent = imp ? "Améliorer" : "Générer"; $("aiState").textContent = imp ? "L'IA réécrit tous les champs en mieux. Ajoute une consigne si tu veux (optionnel)." : "Décris le personnage en une phrase, l'IA remplit tout le reste."; }
+}
+["eName", "eTag", "ePrompt", "eGreet"].forEach(id => $(id).addEventListener("input", aiLabel));
+function aiStop(cancel) {
+  clearTimeout(aiT);
+  if (aiJob && cancel !== false) api("/story/stop", { p: aiJob }).catch(() => {});
+  aiJob = null; document.querySelector(".ai").classList.remove("run"); $("aiGo").classList.remove("busy");
+}
+$("aiGo").onclick = async () => {
+  if (aiJob) { aiStop(); aiLabel(); $("aiState").textContent = "Annulé."; return; }
+  const current = { name: $("eName").value, tagline: $("eTag").value, prompt: $("ePrompt").value, greeting: $("eGreet").value };
+  try {
+    const r = await api("/story/chat/characters/draft", { idea: $("aiIdea").value, current });
+    aiJob = r.p; document.querySelector(".ai").classList.add("run"); $("aiGo").classList.add("busy"); $("aiGo").textContent = "Annuler";
+    aiPoll();
+  } catch (e) { $("aiState").textContent = e.message; }
+};
+async function aiPoll() {
+  if (!aiJob) return;
+  const id = aiJob; let st = {};
+  try { st = (await api("/story/status?p=" + id)).project || {}; } catch {}
+  if (aiJob !== id) return;
+  if (st.state === "queued") { $("aiState").textContent = st.queue_pos > 1 ? `En file · ${st.queue_pos - 1} tâche${st.queue_pos > 2 ? "s" : ""} avant` : "En file…"; }
+  else if (st.state === "running") { $("aiState").textContent = st.script ? `L'IA écrit… ${st.script.length} caractères` : (st.phase || "Chargement du modèle de texte…"); }
+  else {
+    aiStop(false); aiLabel();
+    if (st.error) { $("aiState").textContent = st.error; return; }
+    const d = st.result; if (!d) { $("aiState").textContent = "Arrêté."; return; }
+    const put = (id, v) => { if (v == null || v === "") return; $(id).value = v; $(id).classList.remove("filled"); void $(id).offsetWidth; $(id).classList.add("filled"); };
+    put("eName", d.name); put("eTag", d.tagline); put("ePrompt", d.prompt); put("eGreet", d.greeting);
+    if (d.group) $("eGroup").value = d.group;
+    if (d.temperature != null) $("eTemp").value = d.temperature;
+    paintEditor(); aiLabel();
+    $("aiState").textContent = "C'est rempli. Relis, ajuste, puis enregistre.";
+    return;
+  }
+  aiT = setTimeout(aiPoll, 700);
+}
+$("editor").addEventListener("click", e => { if (e.target === $("editor")) { aiStop(); $("editor").classList.remove("on"); } });
 $("eSave").onclick = async () => {
   try {
     await api("/story/chat/characters", { id: EC && EC.id, name: $("eName").value, tagline: $("eTag").value, color: ecColor, prompt: $("ePrompt").value, greeting: $("eGreet").value, group: $("eGroup").value, temperature: Number($("eTemp").value) });

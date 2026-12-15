@@ -334,6 +334,68 @@ def _after(job):
         _save(c)
 
 
+# ---------------------------------------------------------------- character drafting ("Créer avec l'IA")
+DRAFT_SYSTEM = """You design characters for a private roleplay and conversation app. From the user's idea (and the current fields, if any),
+write a complete, vivid, consistent character. Improve weak or vague parts, keep every concrete choice the user made.
+
+Return ONLY one JSON object, no markdown, no comment, with exactly these keys:
+- "name": the character's name (or a title such as "Le Professeur")
+- "tagline": one catchy line in French, at most 70 characters, shown on the character's card
+- "group": one of "Apprendre", "Au quotidien", "Créer", "Jeu de rôle", "Mes personnages"
+- "prompt": the system prompt, in English, 150 to 280 words, written in the second person ("You are ..."): identity and age,
+  background, personality and contradictions, how they speak (tone, rhythm, verbal tics, a sample line), what they know or do,
+  the setting, how they treat the user, and what they avoid. Make the character feel alive and specific, not generic.
+- "greeting": the first message, in French unless the idea asks for another language, written in character: one short action
+  between asterisks on its own line, then what they say as plain text
+- "temperature": a number between 0.2 and 1.1 (low for factual helpers, high for creative roleplay)
+
+The character is a fictional adult, 18 years old or older, never a real or identifiable person."""
+
+
+async def job_draft(job):
+    pid = job["p"]
+    await J._ensure_llm(job, pid)
+    cur = {k: v for k, v in (job.get("current") or {}).items() if v not in (None, "")}
+    user = (f"Idea: {job.get('idea') or '(none: improve the current character)'}\n" +
+            (f"Current fields (improve and complete them):\n{json.dumps(cur, ensure_ascii=False, indent=1)}\n" if cur else "") +
+            "Write the JSON now.")
+    J._set(pid, phase="L'IA imagine le personnage…", script="")
+    full = await J._stream(job, pid, [{"role": "system", "content": f"{DRAFT_SYSTEM}\n\n{CHAT_RULE}"}, {"role": "user", "content": user}],
+                           lambda t: J._status(pid).update(script=t), temperature=0.85, max_tokens=3000, think_label="Réfléchit au personnage…")
+    m = re.search(r"\{[\s\S]*\}", full)
+    try:
+        d = json.loads(m.group(0)) if m else None
+    except Exception:
+        d = None
+    if not isinstance(d, dict) or not str(d.get("prompt") or "").strip():
+        raise RuntimeError("L'IA n'a pas rendu un personnage lisible. Réessaie.")
+    out = {"name": str(d.get("name") or "")[:60], "tagline": str(d.get("tagline") or "")[:120],
+           "group": d.get("group") if d.get("group") in ("Apprendre", "Au quotidien", "Créer", "Jeu de rôle", "Mes personnages") else "Mes personnages",
+           "prompt": str(d.get("prompt") or "")[:12000], "greeting": str(d.get("greeting") or "")[:4000]}
+    try:
+        out["temperature"] = max(0.0, min(1.5, float(d.get("temperature"))))
+    except Exception:
+        pass
+    J._set(pid, result=out)
+
+
+@routes.post("/story/chat/characters/draft")
+async def chars_draft(request):
+    j = await request.json()
+    idea = str(j.get("idea") or "").strip()[:3000]
+    current = j.get("current") if isinstance(j.get("current"), dict) else {}
+    if not idea and not any(str(v).strip() for v in current.values()):
+        return web.json_response({"error": "Décris d'abord le personnage que tu veux."}, status=400)
+    pid = "c_draft%010x" % random.getrandbits(40)
+    pos = J.enqueue({"type": "chardraft", "p": pid, "idea": idea, "current": {k: str(current.get(k) or "")[:12000] for k in ("name", "tagline", "prompt", "greeting")}})
+    return web.json_response({"p": pid, "queue": pos})
+
+
+J.RUNNERS["chardraft"] = job_draft
+J.LABELS["chardraft"] = "Personnage"
+J.AFTER["chardraft"] = lambda job: None
+J.QUIET.add("chardraft")
+
 J.RUNNERS["chat"] = job_chat
 J.LABELS["chat"] = "Conversation"
 J.AFTER["chat"] = _after
