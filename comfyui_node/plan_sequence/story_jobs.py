@@ -451,7 +451,7 @@ async def _ws_listener():
         await asyncio.sleep(2)
 
 
-async def _run_prompt(job, pid, graph, sampler, decode, names, base_pct, span):
+async def _run_prompt(job, pid, graph, sampler, decode, names, base_pct, span, want=None):
     async with aiohttp.ClientSession() as s:
         async with s.post(_base() + "/prompt", json={"prompt": graph, "client_id": CLIENT_ID}) as r:
             j = await r.json()
@@ -490,7 +490,7 @@ async def _run_prompt(job, pid, graph, sampler, decode, names, base_pct, span):
                     for lst in out.values():
                         if isinstance(lst, list):
                             for f in lst:
-                                if isinstance(f, dict) and f.get("filename"):
+                                if isinstance(f, dict) and f.get("filename") and (not want or re.search(want, f["filename"], re.I)):
                                     return f
                 if st.get("completed"):
                     raise RuntimeError("aucun fichier produit")
@@ -614,8 +614,45 @@ async def job_assemble(job):
     await _assemble_project(job["p"])
 
 
-RUNNERS = {"write": job_write, "rewrite": job_rewrite, "shoot": job_shoot, "assemble": job_assemble}
-LABELS = {"write": "Écriture", "rewrite": "Réécriture", "shoot": "Tournage", "assemble": "Montage"}
+SAMPLERS = ("KSampler", "KSamplerAdvanced", "SamplerCustomAdvanced", "SamplerCustom")
+LOADER_NAMES = {"UNETLoader": "Chargement du modèle", "CheckpointLoaderSimple": "Chargement du modèle", "CLIPLoader": "Chargement de l'encodeur de texte",
+                "VAELoader": "Chargement du VAE", "VAEDecode": "Décodage", "VAEDecodeTiled": "Décodage", "VAEDecodeAudio": "Création du son",
+                "SaveImage": "Enregistrement", "SaveVideo": "Enregistrement", "CreateVideo": "Montage"}
+
+
+async def job_media(job):
+    """One image or one video from the Images / Video pages, run in the same queue as the films."""
+    pid, kind, graph = job["p"], job["type"], job["graph"]
+    sampler = next((k for k, v in graph.items() if v.get("class_type") in SAMPLERS), None)
+    decode = next((k for k, v in graph.items() if str(v.get("class_type", "")).startswith("VAEDecode") and "Audio" not in v.get("class_type")), None)
+    names = {k: LOADER_NAMES[v["class_type"]] for k, v in graph.items() if v.get("class_type") in LOADER_NAMES}
+    _set(pid, phase="Préparation", detail="Libération de la carte graphique…", pct=0.02)
+    await _stop_llm()
+    f = await _run_prompt(job, pid, graph, sampler, decode, names, 0, 1,
+                          want=r"\.(mp4|webm|mov)$" if kind == "video" else r"\.(png|jpe?g|webp)$")
+    m = job.get("meter") or {}
+    secs = time.time() - _status(pid).get("started", time.time())
+    meta = dict(job.get("meta") or {})
+    item = dict(meta, filename=f["filename"], subfolder=f.get("subfolder", ""), type=f.get("type", "output"),
+                prompt=str(meta.get("prompt") or "")[:4000], t=time.time(), seconds=round(secs, 2),
+                wh=round(m.get("wh", 0), 4), gpu_wh=round(m.get("gpu_wh", 0), 4), eur=round(m.get("eur", 0), 6))
+    with _img_lock:
+        items = _media(kind)
+        items.insert(0, item)
+        _save_media(kind, items)
+    _set(pid, result=item)
+    if kind == "video":
+        _event("video", pid, "Vidéo", f"Ta vidéo est prête ({dur_txt(secs)} de calcul).")
+
+
+def dur_txt(s):
+    s = int(s)
+    return f"{s // 60} min {s % 60:02d}" if s >= 60 else f"{s} s"
+
+
+RUNNERS = {"write": job_write, "rewrite": job_rewrite, "shoot": job_shoot, "assemble": job_assemble, "image": job_media, "video": job_media}
+LABELS = {"write": "Écriture", "rewrite": "Réécriture", "shoot": "Tournage", "assemble": "Montage", "image": "Image", "video": "Vidéo"}
+MEDIA_TYPES = ("image", "video")
 
 
 async def _worker_loop():
@@ -640,14 +677,25 @@ async def _worker_loop():
         except Exception as e:
             _set(pid, state="idle", job=None, phase="", detail="", pct=None, scene=None, eta=None, error=str(e))
             try:
-                _event("error", pid, _load(pid).get("title", ""), str(e))
+                title = LABELS[job["type"]] if job["type"] in MEDIA_TYPES else _load(pid).get("title", "")
+                if job["type"] != "image":
+                    _event("error", pid, title, str(e))
             except Exception:
                 pass
         finally:
             job["done"] = True
             await meter
-            _record(job)
+            if job["type"] not in MEDIA_TYPES:
+                _record(job)
             _current = None
+            _prune()
+
+
+def _prune():
+    """Forgets the state of image / video jobs finished more than an hour ago."""
+    now = time.time()
+    for k in [k for k, v in STATUS.items() if k.startswith("m_") and v.get("state") == "idle" and now - v.get("t", now) > 3600]:
+        STATUS.pop(k, None)
 
 
 def _refresh_queue_positions():
@@ -668,6 +716,16 @@ async def add_job(request):
     j = await request.json()
     if j.get("type") not in RUNNERS:
         raise web.HTTPBadRequest(text="type")
+    if j["type"] in MEDIA_TYPES:
+        g = j.get("graph")
+        if not isinstance(g, dict) or not g or len(json.dumps(g)) > 400000:
+            raise web.HTTPBadRequest(text="graph")
+        job = {"type": j["type"], "p": "m_%012x" % random.getrandbits(48), "graph": g, "meta": j.get("meta") or {}}
+        _queue.append(job)
+        _set(job["p"], state="queued", job=job["type"], label=LABELS[job["type"]], kind=job["type"], meta=job["meta"], error=None, result=None)
+        _refresh_queue_positions()
+        _wake.set()
+        return web.json_response({"ok": True, "p": job["p"], "queue": len(_queue) + (1 if _current else 0)})
     ss._safe_id(j.get("p"))
     if not os.path.exists(os.path.join(ss.PROJECTS_DIR, j["p"] + ".json")):
         raise web.HTTPNotFound()
@@ -703,7 +761,11 @@ async def stop_job(request):
 async def status(request):
     _ensure_worker()
     pid = request.query.get("p")
+    jobs = ([_current] if _current else []) + list(_queue)
     out = {"busy": sorted(busy_pids()), "current": _current["p"] if _current else None, "queue": [x["p"] for x in _queue],
+           "jobs": [{"p": x["p"], "type": x["type"], "meta": x.get("meta"), "state": _status(x["p"]).get("state"),
+                     "pct": _status(x["p"]).get("pct"), "detail": _status(x["p"]).get("detail"), "phase": _status(x["p"]).get("phase"),
+                     "queue_pos": _status(x["p"]).get("queue_pos")} for x in jobs],
            "events": EVENTS[-1]["id"] if EVENTS else 0}
     if pid:
         st = dict(_status(pid))

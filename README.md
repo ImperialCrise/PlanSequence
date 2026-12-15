@@ -28,7 +28,7 @@
 | **Relecture** | Chaque plan s'édite à la main ou se fait réécrire avec une consigne (« plus de tension », « un twist »). Les plans se déplacent, s'ajoutent et se suppriment. |
 | **Tournage** | Chaque plan est tourné avec MiniMax-H3 à partir de la **dernière image du plan précédent** : les plans s'enchaînent sans coupure. Une image d'ouverture peut d'abord fixer le look du film. Le son (ambiance, dialogues) est généré avec l'image. |
 | **Montage** | Les plans sont assemblés en un seul MP4 (vidéo H.264 + audio AAC). |
-| **En arrière-plan** | L'écriture, le tournage et le montage tournent dans le serveur, pas dans la page : tu peux fermer la fenêtre, une notification Windows prévient quand le film est prêt. Plusieurs films se mettent en file d'attente. |
+| **Une seule file** | Écriture, tournage, montage, images et vidéos passent tous par la même file d'attente, dans le serveur : jamais deux modèles ne se disputent la carte graphique. Tu peux fermer la fenêtre, une notification Windows prévient quand c'est prêt. Chaque image ou vidéo en attente a sa carte de chargement dans la bibliothèque. |
 | **Coûts** | Tokens écrits, temps de calcul, énergie (puissance de la carte graphique **mesurée** + estimation pour le reste du PC) et coût en électricité selon ton tarif heures pleines / heures creuses, par film, par image et au total. |
 | **Accueil** | Toutes tes bibliothèques en rangées : le dernier film en grand, puis les films, les vidéos et les images. Chaque élément se supprime d'un clic (les fichiers partent à la Corbeille). |
 | **Moteur** | En haut à droite : la VRAM utilisée, les modèles chargés (avec leur taille et leur précision), le modèle de texte, et des boutons pour charger ou décharger chacun d'eux. |

@@ -126,17 +126,43 @@ tray = None
 _quitting = False
 
 
-def set_icon(title):
-    """Gives a window the Plan-Séquence icon (title bar and taskbar)."""
-    for _ in range(50):
+class _RECT(ctypes.Structure):
+    _fields_ = [("left", ctypes.c_long), ("top", ctypes.c_long), ("right", ctypes.c_long), ("bottom", ctypes.c_long)]
+
+
+class _MONITORINFO(ctypes.Structure):
+    _fields_ = [("cbSize", ctypes.c_ulong), ("rcMonitor", _RECT), ("rcWork", _RECT), ("dwFlags", ctypes.c_ulong)]
+
+
+def center(hwnd):
+    """Centers a window in the work area of the screen it is on (physical pixels, so any scaling works)."""
+    r = _RECT()
+    u32.GetWindowRect(hwnd, ctypes.byref(r))
+    mon = u32.MonitorFromWindow(hwnd, 2)                     # MONITOR_DEFAULTTONEAREST
+    mi = _MONITORINFO()
+    mi.cbSize = ctypes.sizeof(_MONITORINFO)
+    u32.GetMonitorInfoW(mon, ctypes.byref(mi))
+    w, h = r.right - r.left, r.bottom - r.top
+    wa = mi.rcWork
+    w, h = min(w, wa.right - wa.left), min(h, wa.bottom - wa.top)
+    x = wa.left + (wa.right - wa.left - w) // 2
+    y = wa.top + (wa.bottom - wa.top - h) // 2
+    u32.SetWindowPos(hwnd, 0, x, y, w, h, 0x0004 | 0x0010)    # SWP_NOZORDER | SWP_NOACTIVATE
+
+
+def prepare(title, centered=True):
+    """Gives a window the Plan-Séquence icon (title bar and taskbar) and centers it on its screen."""
+    for _ in range(80):
         hwnd = u32.FindWindowW(None, title)
         if hwnd:
             big = u32.LoadImageW(None, ICO, 1, 256, 256, 0x10)
             small = u32.LoadImageW(None, ICO, 1, 32, 32, 0x10)
             u32.SendMessageW(hwnd, 0x80, 1, big)
             u32.SendMessageW(hwnd, 0x80, 0, small)
+            if centered:
+                center(hwnd)
             return hwnd
-        time.sleep(0.1)
+        time.sleep(0.05)
 
 
 def splash_status(text, error=False):
@@ -169,7 +195,8 @@ def on_closing():
 
 
 def boot():
-    set_icon(TITLE + " ")
+    # the loading window is created hidden, centered, then shown: it never appears in a corner first
+    threading.Thread(target=lambda: (prepare(TITLE + " "), splash.show()), daemon=True).start()
     steps = [(0, "Démarrage du moteur…"), (8, "Chargement des modules…"), (25, "Presque prêt…")]
     start_server()
     t0 = time.time()
@@ -185,9 +212,11 @@ def boot():
         time.sleep(0.5)
     splash_status("Ouverture du studio…")
     global main
-    main = webview.create_window(TITLE, APP_URL, width=1560, height=980, min_size=(1000, 680), background_color="#0b0a09")
+    main = webview.create_window(TITLE, APP_URL, width=1560, height=980, min_size=(1000, 680), background_color="#0b0a09", hidden=True)
     main.events.closing += on_closing
-    main.events.loaded += lambda: (set_icon(TITLE), splash and splash.destroy())
+    main.events.loaded += lambda: (splash and splash.destroy())
+    prepare(TITLE)
+    main.show()
     threading.Thread(target=watch_events, daemon=True).start()
     threading.Thread(target=watch_server, daemon=True).start()
     threading.Thread(target=watch_show, daemon=True).start()
@@ -295,7 +324,7 @@ webview.settings["ALLOW_DOWNLOADS"] = True
 webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True
 make_tray()
 splash = webview.create_window(TITLE + " ", html=SPLASH, width=460, height=260, frameless=True, resizable=False,
-                               on_top=True, background_color="#0b0a09", js_api=SplashApi())
+                               on_top=True, background_color="#0b0a09", js_api=SplashApi(), hidden=True)
 storage = os.path.join(os.environ.get("LOCALAPPDATA", HERE), "PlanSequence", "webview")
 webview.start(boot, private_mode=False, storage_path=storage)
 if not _quitting:

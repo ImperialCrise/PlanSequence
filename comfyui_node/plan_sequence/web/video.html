@@ -357,28 +357,25 @@ async function generate() {
   t0 = performance.now(); tick(); timer = setInterval(tick, 500);
 
   try {
-    const r = await fetch("/prompt", { method: "POST", headers: { "Content-Type": "application/json" },
-                                       body: JSON.stringify({ prompt: (runModel = model) === "h3" ? graphH3(o) : graph(o), client_id: clientId }) });
+    const meta = { prompt: $("scene").value.trim(), w, h, duration: Number($("dur").value), engine: model };
+    const r = await fetch("/story/job", { method: "POST", headers: { "Content-Type": "application/json" },
+                                          body: JSON.stringify({ type: "video", graph: (runModel = model) === "h3" ? graphH3(o) : graph(o), meta }) });
     const j = await r.json();
-    if (!r.ok || j.error) {
-      const ne = j.node_errors && Object.values(j.node_errors)[0];
-      throw new Error((ne && ne.errors && ne.errors[0] && ne.errors[0].details) || (j.error && j.error.message) || "ComfyUI a refusé la demande");
-    }
-    current = j.prompt_id;
-    const file = await waitDone(current);
+    if (!r.ok || j.error) throw new Error(j.error || "le studio a refusé la demande");
+    current = j.p;
+    $("go").disabled = false; $("go").dataset.cancel = "1"; $("go").lastChild.textContent = "Annuler";
+    const fin = await followJob(current);
     setPct(1);
-    const secs = ((performance.now() - t0) / 1000).toFixed(0);
-    show(file, true);
-    const rec = await (await fetch("/story/media/video/record", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ files: [file], prompt: $("scene").value.trim(), w, h, duration: Number($("dur").value), engine: model, seconds: Number(secs) }) })).json().catch(() => ({}));
+    show(fin, true);
     await loadLibrary();
-    setStatus(`Terminé en ${secs} s · ${w}×${h} · ${$("dur").value} s${rec.eur !== undefined ? ` · ${(rec.wh || 0).toFixed(1).replace(".", ",")} Wh · ${eur(rec.eur)}` : ""}`);
+    setStatus(`Terminé en ${dur(fin.seconds)} · ${w}×${h} · ${$("dur").value} s · ${(fin.wh || 0).toFixed(1).replace(".", ",")} Wh · ${eur(fin.eur)}`);
   } catch (e) {
     setStatus("Erreur : " + e.message, true);
     if (!$("screen").querySelector("video")) $("idle").hidden = false;
   } finally {
     clearInterval(timer); busy = false; current = null;
     document.body.classList.remove("busy"); $("go").disabled = false;
+    delete $("go").dataset.cancel; $("go").lastChild.textContent = goLabel;
   }
 }
 
@@ -445,7 +442,38 @@ async function delVideo(it) {
 setModel(model);
 loadLibrary().then(() => { const o = new URLSearchParams(location.search).get("open"); const it = o && LIB.find(x => x.filename === o); if (it) show(it, true); });
 
-$("go").onclick = generate;
+const goLabel = $("go").lastChild.textContent;
+$("go").onclick = () => $("go").dataset.cancel ? cancelJob() : generate();
+async function cancelJob() {
+  if (!current) return;
+  await fetch("/story/stop", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ p: current }) });
+  phase("Annulation…");
+}
+async function followJob(pid) {
+  let wasRunning = false;
+  for (;;) {
+    await new Promise(r => setTimeout(r, 900));
+    let st;
+    try { st = (await (await fetch("/story/status?p=" + pid)).json()).project || {}; } catch { continue; }
+    if (st.state === "queued") { phase(st.queue_pos > 1 ? `En file · ${st.queue_pos - 1} tâche${st.queue_pos > 2 ? "s" : ""} avant` : "En file d'attente"); t0 = performance.now(); continue; }
+    if (st.state === "running") { wasRunning = true; setPct(st.pct || 0); phase(st.detail || st.phase || "Génération…"); continue; }
+    if (st.result) return st.result;
+    throw new Error(st.error || (wasRunning ? "Annulé." : "Annulé."));
+  }
+}
+async function restoreVideoJob() {
+  try {
+    const st = await (await fetch("/story/status")).json();
+    const j = (st.jobs || []).find(x => x.type === "video"); if (!j || busy) return;
+    busy = true; current = j.p; document.body.classList.add("busy"); $("idle").hidden = true;
+    $("go").dataset.cancel = "1"; $("go").lastChild.textContent = "Annuler";
+    setStatus((j.meta && j.meta.prompt) || ""); t0 = performance.now(); tick(); timer = setInterval(tick, 500);
+    try { const fin = await followJob(j.p); setPct(1); show(fin, true); await loadLibrary(); setStatus(`Terminé · ${eur(fin.eur)}`); }
+    catch (e) { setStatus("Erreur : " + e.message, true); $("idle").hidden = false; }
+    finally { clearInterval(timer); busy = false; current = null; document.body.classList.remove("busy"); delete $("go").dataset.cancel; $("go").lastChild.textContent = goLabel; }
+  } catch {}
+}
+restoreVideoJob();
 document.addEventListener("keydown", e => { if (e.key === "Enter" && e.ctrlKey) generate(); });
 </script>
 </body>

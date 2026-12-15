@@ -115,8 +115,9 @@ async def start_llm():
 
 @routes.post("/story/llm/start")
 async def llm_start(request):
-    if PromptServer.instance.prompt_queue.get_tasks_remaining() > 0 and not await _llm_up():
-        return web.json_response({"error": "Une génération est en cours, attends qu'elle finisse."}, status=409)
+    r = _refuse_if_busy()
+    if r and not await _llm_up():
+        return r
     err = await start_llm()
     if err:
         return web.json_response({"error": err}, status=500)
@@ -125,6 +126,9 @@ async def llm_start(request):
 
 @routes.post("/story/llm/stop")
 async def llm_stop(request):
+    r = _refuse_if_busy()
+    if r:
+        return r
     was = _ours_running()
     await asyncio.to_thread(_kill_ours)
     up = await _llm_up()
@@ -449,7 +453,11 @@ async def engine(request):
         except Exception:
             pass
     q = PromptServer.instance.prompt_queue
-    return web.json_response({"gpu": gpu, "models": models, "llm": llm, "busy": q.get_tasks_remaining() > 0, "ram": _ram()})
+    from . import story_jobs
+    cur = story_jobs._current
+    return web.json_response({"gpu": gpu, "models": models, "llm": llm, "ram": _ram(),
+                              "busy": q.get_tasks_remaining() > 0 or cur is not None,
+                              "task": story_jobs.LABELS[cur["type"]] if cur else None, "waiting": len(story_jobs._queue)})
 
 
 def _ram():
@@ -462,6 +470,9 @@ def _ram():
 
 
 def _refuse_if_busy():
+    from . import story_jobs
+    if story_jobs._current is not None:
+        return web.json_response({"error": f"Le studio travaille ({story_jobs.LABELS[story_jobs._current['type']].lower()} en cours) : attends la fin ou arrête la tâche."}, status=409)
     if PromptServer.instance.prompt_queue.get_tasks_remaining() > 0:
         return web.json_response({"error": "Une génération est en cours : attends qu'elle finisse."}, status=409)
 

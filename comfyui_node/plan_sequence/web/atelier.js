@@ -122,7 +122,7 @@
         <div class="kv"><div>Calcul<b>${Math.round(g.util)} %</b></div><div>Puissance<b>${Math.round(g.watts)} W</b></div><div>Temp.<b>${Math.round(g.temp)} °C</b></div><div>RAM<b>${E.ram ? gb(E.ram.used_mb) + " Go" : "—"}</b></div></div>
       </section>
       <section>
-        <h5>Modèles chargés <span>${E.busy ? "génération en cours" : "au repos"}</span></h5>
+        <h5>Modèles chargés <span>${E.task ? E.task + " en cours" + (E.waiting ? " · " + E.waiting + " en file" : "") : E.busy ? "génération en cours" : "au repos"}</span></h5>
         ${E.models.length ? E.models.map((m, i) => `
           <div class="m" style="--c:${COLORS[i % COLORS.length]}"><span class="dot"></span><span class="n">${esc(m.name)}</span>
             <button data-unload="${m.id}" ${E.busy || acting ? "disabled" : ""}>${busy === m.id ? "…" : "Décharger"}</button>
