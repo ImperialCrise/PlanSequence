@@ -536,6 +536,8 @@ async function createFilm() {
 /* ================= project ================= */
 async function openProject(id) {
   try { P = await api("/story/project/" + id); } catch { toast("Film introuvable.", true); return go("#/"); }
+  $("screen").querySelectorAll("video").forEach(v => { v.pause(); v.removeAttribute("src"); v.load(); });
+  clearScreen();                                   // never keep the previous film in the viewer
   lastUpdated = P.updated || 0; selected = -1; dirty = false; lastScriptLen = -1; $("editor").hidden = true;
   $("script").textContent = P.script || "";
   render(); poll();
