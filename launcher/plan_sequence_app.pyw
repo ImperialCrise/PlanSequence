@@ -165,6 +165,39 @@ def prepare(title, centered=True):
         time.sleep(0.05)
 
 
+def centered_box(w, h):
+    """Size and position that center a window on the screen under the mouse (work area, physical pixels)."""
+    pt = _RECT()
+    u32.GetCursorPos(ctypes.byref(pt))                      # only left/top are filled (a POINT)
+    mon = u32.MonitorFromPoint(ctypes.c_longlong((pt.top << 32) | (pt.left & 0xFFFFFFFF)), 1)
+    mi = _MONITORINFO()
+    mi.cbSize = ctypes.sizeof(_MONITORINFO)
+    u32.GetMonitorInfoW(mon, ctypes.byref(mi))
+    wa = mi.rcWork
+    w, h = min(w, wa.right - wa.left), min(h, wa.bottom - wa.top)
+    return w, h, wa.left + (wa.right - wa.left - w) // 2, wa.top + (wa.bottom - wa.top - h) // 2
+
+
+def show_centered(window, title):
+    """Shows a hidden window, then centers it (its native window only exists once shown)."""
+    window.show()
+    hwnd = prepare(title, centered=True)
+    if not hwnd:
+        return
+    # WinForms may still place the window during the first second: center again until it stays put
+    last = None
+    for wait in (0.1, 0.25, 0.4, 0.6, 0.8):
+        time.sleep(wait)
+        r = _RECT()
+        u32.GetWindowRect(hwnd, ctypes.byref(r))
+        pos = (r.left, r.top)
+        center(hwnd)
+        u32.GetWindowRect(hwnd, ctypes.byref(r))
+        if pos == last == (r.left, r.top):
+            break
+        last = (r.left, r.top)
+
+
 def splash_status(text, error=False):
     if splash:
         try:
@@ -196,7 +229,7 @@ def on_closing():
 
 def boot():
     # the loading window is created hidden, centered, then shown: it never appears in a corner first
-    threading.Thread(target=lambda: (prepare(TITLE + " "), splash.show()), daemon=True).start()
+    threading.Thread(target=show_centered, args=(splash, TITLE + " "), daemon=True).start()
     steps = [(0, "Démarrage du moteur…"), (8, "Chargement des modules…"), (25, "Presque prêt…")]
     start_server()
     t0 = time.time()
@@ -212,11 +245,12 @@ def boot():
         time.sleep(0.5)
     splash_status("Ouverture du studio…")
     global main
-    main = webview.create_window(TITLE, APP_URL, width=1560, height=980, min_size=(1000, 680), background_color="#0b0a09", hidden=True)
+    w, h, x, y = centered_box(1560, 980)
+    main = webview.create_window(TITLE, APP_URL, width=w, height=h, x=x, y=y, min_size=(1000, 680), background_color="#0b0a09", hidden=True)
     main.events.closing += on_closing
     main.events.loaded += lambda: (splash and splash.destroy())
-    prepare(TITLE)
     main.show()
+    prepare(TITLE, centered=False)
     threading.Thread(target=watch_events, daemon=True).start()
     threading.Thread(target=watch_server, daemon=True).start()
     threading.Thread(target=watch_show, daemon=True).start()
@@ -326,6 +360,6 @@ make_tray()
 splash = webview.create_window(TITLE + " ", html=SPLASH, width=460, height=260, frameless=True, resizable=False,
                                on_top=True, background_color="#0b0a09", js_api=SplashApi(), hidden=True)
 storage = os.path.join(os.environ.get("LOCALAPPDATA", HERE), "PlanSequence", "webview")
-webview.start(boot, private_mode=False, storage_path=storage)
+webview.start(boot, private_mode=False, storage_path=storage, icon=ICO)
 if not _quitting:
     shutdown(stop_server=not busy())
