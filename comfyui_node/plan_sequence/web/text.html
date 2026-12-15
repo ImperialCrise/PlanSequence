@@ -90,7 +90,12 @@
     padding: 6px 10px; border-radius: 8px; transition: background .15s, color .15s; }
   .tools button:hover { color: var(--text); background: var(--s2); }
   .tools svg { width: 14px; height: 14px; }
-  .caret { display: inline-block; width: 8px; height: 15px; background: var(--amber); vertical-align: -2px; margin-left: 2px; animation: led 1s steps(2) infinite; }
+  /* streamed text: each new piece fades in from a soft blur */
+  .fx { animation: fxin .7s cubic-bezier(.2,.7,.2,1) both; }
+  @keyframes fxin { from { opacity: 0; filter: blur(7px); } 60% { opacity: .85; filter: blur(1.5px); } to { opacity: 1; filter: blur(0); } }
+  .md .glow { display: inline-block; width: 7px; height: 7px; margin-left: 6px; border-radius: 50%; background: var(--amber); vertical-align: 1px;
+    box-shadow: 0 0 12px 2px rgba(226,164,71,.55); animation: breathe 1.3s ease-in-out infinite; }
+  @keyframes breathe { 50% { opacity: .35; transform: scale(.7); } }
   .waiting { font: 12px var(--mono); color: var(--muted); display: flex; align-items: center; gap: 10px; }
   .waiting::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--amber); animation: led 1s steps(2) infinite; }
   .msg.err .md { color: var(--err); }
@@ -356,6 +361,7 @@ async function newChat(charId) {
 }
 async function openChat(id) {
   try { C = await api("/story/chat/" + id); } catch { toast("Conversation introuvable.", true); return showStart(); }
+  resetStream(); $("liveMsg")?.remove();
   history.replaceState(null, "", "text.html?c=" + id);
   $("start").hidden = true; $("thread").hidden = false; $("composer").hidden = false; $("chead").hidden = false;
   renderHead(); renderThread(); renderList();
@@ -403,6 +409,7 @@ function scrollDown(force) {
 function liveEl() {
   let d = $("liveMsg");
   if (!d) {
+    resetStream();
     const ch = charOf(C.character);
     d = document.createElement("div"); d.className = "msg bot"; d.id = "liveMsg";
     d.innerHTML = `${avatar(ch)}<div style="min-width:0"><div class="name">${esc(ch.name)}<span class="meta"></span></div><details class="think" hidden><summary>Réflexion…</summary><div></div></details><div class="bubble"><div class="md"></div></div></div>`;
@@ -425,6 +432,57 @@ function sendState() {
   b.className = "send" + (empty ? " off" : ""); b.innerHTML = ICON.send; b.title = "Envoyer (Entrée)";
 }
 function setLive(on) { live = on; sendState(); }
+/* ---------------- fluid streaming ----------------
+   The server sends text in bursts; it is revealed at a steady pace (faster when there is a backlog).
+   Newly revealed text is wrapped in spans that fade in from a blur; the age of each piece is kept so that
+   re-rendering the Markdown never restarts or cuts an animation. */
+const FX_MS = 700;
+const stream = { target: "", shown: 0, el: null, raf: 0, last: 0, pieces: [], rendered: 0, waiters: [],
+  settled() { return new Promise(r => { if (this.shown >= this.target.length && !this.young()) r(); else this.waiters.push(r); }); },
+  young() { const now = performance.now(); return this.pieces.some(p => now - p.t < FX_MS); } };
+function resetStream() { cancelAnimationFrame(stream.raf); Object.assign(stream, { target: "", shown: 0, el: null, raf: 0, last: 0, pieces: [], rendered: 0 }); stream.waiters.splice(0).forEach(r => r()); }
+function tick() { if (!stream.raf) stream.raf = requestAnimationFrame(frame); }
+function frame(now) {
+  stream.raf = 0;
+  if (!stream.el || !stream.el.isConnected) return;
+  const backlog = stream.target.length - stream.shown;
+  if (backlog > 0 && now - stream.last > 30) {
+    stream.last = now;
+    // ~ 35 characters a second at rest, catching up smoothly when the model is faster
+    let n = Math.max(2, Math.ceil(backlog / 10));
+    let end = stream.shown + n;
+    const sp = stream.target.slice(end).search(/[\s.,;:!?]/);       // finish the current word
+    if (sp >= 0 && sp < 12) end += sp + 1;
+    stream.shown = Math.min(stream.target.length, end);
+    paint(now);
+  } else if (stream.young()) paint(now);
+  if (stream.shown < stream.target.length || stream.young()) tick();
+  else stream.waiters.splice(0).forEach(r => r());
+  scrollDown();
+}
+function paint(now) {
+  const el = stream.el;
+  el.innerHTML = md(stream.target.slice(0, stream.shown));
+  // rendered text length decides what is new
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  const nodes = []; let total = 0;
+  while (walker.nextNode()) { nodes.push([walker.currentNode, total]); total += walker.currentNode.length; }
+  if (total > stream.rendered) { stream.pieces.push({ from: stream.rendered, to: total, t: now }); stream.rendered = total; }
+  stream.pieces = stream.pieces.filter(p => now - p.t < FX_MS);
+  // wrap young pieces (from the end, so offsets of earlier nodes stay valid)
+  for (const p of stream.pieces) {
+    for (let k = nodes.length - 1; k >= 0; k--) {
+      const [node, off] = nodes[k], a = Math.max(p.from, off), b = Math.min(p.to, off + node.length);
+      if (a >= b || !node.parentNode) continue;
+      const mid = node.splitText(a - off); mid.splitText(b - a);
+      const span = document.createElement("span"); span.className = "fx"; span.style.animationDelay = -(now - p.t) + "ms";
+      mid.parentNode.insertBefore(span, mid); span.appendChild(mid);
+    }
+  }
+  const tail = el.lastElementChild && /^(P|LI|UL|OL|H[1-3]|BLOCKQUOTE)$/.test(el.lastElementChild.tagName) ? (el.lastElementChild.lastElementChild?.tagName === "LI" ? el.lastElementChild.lastElementChild : el.lastElementChild) : el;
+  if (stream.shown < stream.target.length || live) tail.insertAdjacentHTML("beforeend", '<span class="glow"></span>');
+}
+
 async function follow() {
   clearTimeout(pollT);
   if (!C) return;
@@ -436,7 +494,7 @@ async function follow() {
     setLive(true);
     const d = liveEl(), body = d.querySelector(".md");
     if (st.state === "queued") { body.innerHTML = `<div class="waiting">${st.queue_pos > 1 ? `En file d'attente · ${st.queue_pos - 1} tâche${st.queue_pos > 2 ? "s" : ""} avant (le studio finit un travail en cours)` : "En file d'attente…"}</div>`; }
-    else if (st.script) { body.innerHTML = md(st.script); body.lastElementChild ? body.lastElementChild.insertAdjacentHTML("beforeend", '<span class="caret"></span>') : body.insertAdjacentHTML("beforeend", '<span class="caret"></span>'); }
+    else if (st.script) { stream.target = st.script; stream.el = body; tick(); }
     else if (st.think) { const t = d.querySelector(".think"); t.hidden = false; t.querySelector("div").textContent = st.think; body.innerHTML = `<div class="waiting">Réfléchit…</div>`; }
     else body.innerHTML = `<div class="waiting">${esc(st.detail || st.phase || "Préparation…")}</div>`;
     $("qinfo").textContent = st.state === "running" && st.watts ? `${st.watts} W` : "";
@@ -444,11 +502,15 @@ async function follow() {
     pollT = setTimeout(follow, st.state === "queued" ? 1200 : 250);
     return;
   }
-  // finished: reload the conversation if an answer was being shown
+  // finished: let the text finish appearing, then show the saved conversation
   if (live) {
     setLive(false); $("qinfo").textContent = "";
     if (st.error) toast(st.error, true);
-    C = await api("/story/chat/" + id); renderHead(); renderThread(); loadAll();
+    C = await api("/story/chat/" + id);
+    const last = C.messages[C.messages.length - 1];
+    if (stream.el && last && last.role === "assistant") { stream.target = last.content; tick(); await stream.settled(); }
+    if (!C || C.id !== id) return;
+    resetStream(); renderHead(); renderThread(); loadAll();
   }
 }
 
