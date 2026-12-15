@@ -249,6 +249,10 @@
         <div class="label">Définition</div>
         <div class="chips" id="fQual"><button class="chip on" data-v="sd">480p · rapide</button><button class="chip" data-v="hd">768p · HD</button></div>
       </div>
+      <div>
+        <div class="label">Langue des voix <i>les dialogues sont écrits et joués dans cette langue</i></div>
+        <select id="fVoice" style="min-width:240px;height:36px"></select>
+      </div>
       <div class="full">
         <label class="switch"><input type="checkbox" id="fKey" checked><span class="tg"></span>Composer d'abord une image d'ouverture pour fixer le look du film</label>
       </div>
@@ -284,6 +288,7 @@
     <aside class="panel side">
       <div class="panel-h"><div class="ptabs" id="tabs"><button data-t="bible" class="on">Bible</button><button data-t="script">Script</button></div></div>
       <div class="pane" id="pane-bible">
+        <div class="field"><div class="label">Langue des voix <i>pour les prochains plans tournés</i></div><select id="bVoice" style="width:100%;height:36px"></select></div>
         <div class="field"><div class="label">Style visuel <i>ajouté à chaque plan</i></div><textarea id="bStyle"></textarea></div>
         <div class="field"><div class="label">Personnages &amp; lieux <i>cohérence</i></div><textarea id="bChars" style="min-height:240px"></textarea></div>
         <div class="field"><div class="label">Synopsis</div><textarea id="bSyn"></textarea></div>
@@ -515,7 +520,7 @@ async function createFilm() {
   const title = $("fTitle").value.trim();
   if (!title) { $("fTitle").focus(); return toast("Écris d'abord un titre.", true); }
   const p = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), title, genre: getGenre(), idea: $("fIdea").value.trim(),
-    count: Number(getLen()), quality: getQual(), keyframe: $("fKey").checked, autoshoot: $("fAuto").checked,
+    count: Number(getLen()), quality: getQual(), keyframe: $("fKey").checked, autoshoot: $("fAuto").checked, voice: $("fVoice").value,
     synopsis: "", style: "", characters: "", scenes: [], script: "", film: null, key: null };
   $("createBtn").disabled = true;
   try {
@@ -555,6 +560,7 @@ function render() {
   $("pKicker").textContent = `${(P.genre || "Film").split(" (")[0]} — ${P.scenes.length || P.count} plans — ${P.quality === "hd" ? "768p" : "480p"}`;
   $("pStats").innerHTML = statsHtml(P.stats, s.state === "running" ? s : null);
   for (const [id, k] of [["bStyle", "style"], ["bChars", "characters"], ["bSyn", "synopsis"]]) { if (document.activeElement !== $(id)) $(id).value = P[k] || ""; $(id).readOnly = busy; }
+  if (document.activeElement !== $("bVoice")) $("bVoice").value = P.voice || ""; $("bVoice").disabled = busy;
   // steps
   const cur = stepOf();
   document.querySelectorAll(".step").forEach(el => { const n = +el.dataset.s; el.className = "step" + (n < cur ? " done" : n === cur ? " cur" : "") + (n === cur && busy ? " active" : ""); });
@@ -686,6 +692,16 @@ function fillEditor(force) {
 const bind = (id, key) => $(id).addEventListener("input", () => { const s = P && P.scenes[selected]; if (!s || isBusy()) return; s[key] = $(id).value; if (s.clip && s.status === "done" && !["title", "recit"].includes(key)) s.status = "stale"; markDirty(); });
 bind("eTitle", "title"); bind("eRecit", "recit"); bind("ePlan", "plan"); bind("eDial", "dialogue"); bind("eSons", "sons");
 $("pTitle").addEventListener("input", () => { if (P && !isBusy()) { P.title = $("pTitle").value; markDirty(); } });
+psVoiceOptions($("fVoice"), localStorage.getItem("ps_voice") || "fr");
+$("fVoice").addEventListener("change", () => localStorage.setItem("ps_voice", $("fVoice").value));
+psVoiceOptions($("bVoice"), "fr");
+$("bVoice").insertAdjacentHTML("afterbegin", '<option value="">Langue des personnages</option>');
+$("bVoice").addEventListener("change", () => {
+  if (!P || isBusy()) return;
+  P.voice = $("bVoice").value || undefined;
+  P.scenes.forEach(x => { if (x.clip && x.status === "done" && x.dialogue) x.status = "stale"; });
+  markDirty(); toast("Langue changée : les plans déjà tournés avec dialogue sont marqués « À refaire ». Réécris-les pour traduire leurs répliques.");
+});
 for (const [id, k] of [["bStyle", "style"], ["bChars", "characters"], ["bSyn", "synopsis"]]) $(id).addEventListener("input", () => { if (P && !isBusy()) { P[k] = $(id).value; markDirty(); } });
 
 function markDirty() {

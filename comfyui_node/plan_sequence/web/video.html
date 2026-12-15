@@ -103,7 +103,7 @@
           <textarea id="scene" placeholder="Slow dolly shot through a neon-lit street at night in the rain…"></textarea>
         </div>
         <div class="field">
-          <div class="label">Dialogue <i>optionnel</i></div>
+          <div class="label" style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><span>Dialogue <i>optionnel</i></span><select id="voice" style="min-width:150px;height:30px;font-size:12px" title="Langue parlée"></select></div>
           <textarea id="speech" placeholder='"Welcome to the future."'></textarea>
         </div>
         <div class="field">
@@ -244,7 +244,10 @@ function setStatus(t, err) { $("status").textContent = t; $("status").className 
 /* ---------- prompt + graph ---------- */
 function buildPrompt() {
   const scene = $("scene").value.trim(), speech = $("speech").value.trim(), sounds = $("sounds").value.trim();
-  if (model === "h3") return scene + (speech ? "\n\nDialogue: " + speech : "") + (sounds ? "\n\nAudio: " + sounds : "");
+  const v = PS_VOICES.find(x => x[0] === $("voice").value), lang = v && v[2];
+  const line = !speech || (v && v[0] === "none") ? "" : lang ? `\n\nDialogue, spoken in ${lang} with a natural native accent: ${speech}` : "\n\nDialogue: " + speech;
+  const quiet = v && v[0] === "none" ? "\n\nNo speech, no voices." : "";
+  if (model === "h3") return scene + line + (sounds ? "\n\nAudio: " + sounds : "") + quiet;
   if (!speech && !sounds) return scene;
   let p = "[VISUAL]:\n" + scene;
   if (speech) p += "\n\n[SPEECH]:\n" + speech;
@@ -439,6 +442,8 @@ async function delVideo(it) {
   const cur = $("screen").querySelector("video"); if (cur && cur.src.includes(encodeURIComponent(it.filename))) { cur.remove(); $("idle").hidden = false; $("dl").hidden = true; }
   loadLibrary();
 }
+psVoiceOptions($("voice"), localStorage.getItem("ps_voice_video") || "fr");
+$("voice").addEventListener("change", () => localStorage.setItem("ps_voice_video", $("voice").value));
 setModel(model);
 loadLibrary().then(() => { const o = new URLSearchParams(location.search).get("open"); const it = o && LIB.find(x => x.filename === o); if (it) show(it, true); });
 

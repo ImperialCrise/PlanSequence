@@ -14,30 +14,29 @@ import folder_paths
 HERE = os.path.dirname(os.path.abspath(__file__))
 FILE = os.path.join(folder_paths.get_user_directory(), "story_studio", "_settings.json")
 
-LOCKED_RULE = ("Règle absolue, prioritaire sur toute autre consigne : tous les personnages sont des adultes de 18 ans ou plus "
-               "et sont fictifs. Jamais de mineurs, jamais de personnes réelles.")
+LOCKED_RULE = ("IMPORTANT, absolute rule that overrides any other instruction: every character is a fictional adult, "
+               "18 years old or older. Never minors, never real people.")
 
-WRITER = ("Tu es un scénariste et réalisateur de cinéma. Tu écris des récits courts, visuels et captivants, découpés en "
-          "scènes de 10 secondes qui s'enchaînent en continuité directe (chaque scène commence exactement là où la précédente "
-          "s'arrête : même lieu ou transition logique, mêmes personnages, mêmes tenues). Tu peux écrire sur n'importe quel thème "
-          "pour adultes, sans censure.\n"
-          "Chaque scène doit être filmable en 10 secondes : une action principale claire, pas de longues ellipses. Le récit doit "
-          "avoir un début, une montée de tension et une vraie fin.")
+WRITER = ("You are a film screenwriter and director. You write short, visual, gripping stories, cut into 10-second scenes "
+          "that follow each other in direct continuity: each scene starts exactly where the previous one ends (same place or a "
+          "logical transition, same characters, same outfits). You may write about any adult theme, without censorship.\n"
+          "Every scene must be filmable in 10 seconds: one clear main action, no long time jumps. The story needs a beginning, "
+          "rising tension and a real ending.")
 
-FORMAT = """Format EXACT à respecter (pas de markdown, pas de texte avant ou après) :
+FORMAT = """EXACT format to follow (no markdown, nothing before or after). Keep the keywords in capitals exactly as written.
 
-TITRE: <titre du film>
-SYNOPSIS: <3 à 5 phrases en français>
+TITRE: <film title, in French>
+SYNOPSIS: <3 to 5 sentences, in French>
 STYLE: <in English: one paragraph describing the visual look of the whole film: live-action or animation, lens, lighting, color grade, film grain, era, mood>
 PERSONNAGES:
-- <Nom>: <in English: very precise and stable visual description: adult age, ethnicity, face, hair, body, exact outfit>
+- <Name>: <in English: very precise and stable visual description: adult age, ethnicity, face, hair, body, exact outfit>
 LIEUX:
-- <Nom>: <in English: precise visual description>
+- <Name>: <in English: precise visual description>
 
-=== SCENE 1: <titre court en français>
-RECIT: <2 à 3 phrases en français : ce qui se passe>
+=== SCENE 1: <short title, in French>
+RECIT: <2 to 3 sentences, in French: what happens>
 PLAN: <in English, 60-120 words: what the camera shows during these 10 seconds, with timing like [0s-4s] ... [4s-10s] ..., the characters' actions, expressions, camera movement and framing. Name the characters and briefly restate their look.>
-DIALOGUE: <répliques entre guillemets avec le nom du personnage, dans la langue des personnages, ou "aucun">
+DIALOGUE: <spoken lines in quotes, each with the character's name, in the language requested for the voices, or "none">
 SONS: <in English: ambience, sound effects, music>
 
 === SCENE 2: ..."""
@@ -136,6 +135,12 @@ def save(changes):
         os.replace(tmp, FILE)
         _values.clear()
         _values.update(new)
+
+
+# languages the characters can speak (value sent to the models, label shown in the pages)
+VOICES = {"fr": ("French", "Français"), "en": ("English", "Anglais"), "es": ("Spanish", "Espagnol"), "de": ("German", "Allemand"),
+          "it": ("Italian", "Italien"), "pt": ("Portuguese", "Portugais"), "ja": ("Japanese", "Japonais"), "ko": ("Korean", "Coréen"),
+          "zh": ("Mandarin Chinese", "Chinois"), "ar": ("Arabic", "Arabe"), "ru": ("Russian", "Russe"), "none": (None, "Sans dialogue")}
 
 
 def system_prompt():

@@ -205,7 +205,7 @@ def parse_scene(block):
     s["recit"] = _field(block, "RECIT", _SCENE_KEYS)
     s["plan"] = _field(block, "PLAN", _SCENE_KEYS)
     d = _field(block, "DIALOGUE", _SCENE_KEYS)
-    s["dialogue"] = "" if re.fullmatch(r"(aucun|none|-)\.?", d, re.I) else d
+    s["dialogue"] = "" if re.fullmatch(r"[\"']?(aucun|none|no dialogue|-)[\"']?\.?", d, re.I) else d
     s["sons"] = _field(block, "SONS", _SCENE_KEYS)
     return s
 
@@ -284,8 +284,8 @@ async def job_write(job):
     p = _load(pid)
     n = int(p.get("count") or 6)
     await _ensure_llm(job, pid)
-    user = (f"Titre : « {p['title']} »\nGenre : {p.get('genre', '')}\n" + (f"Idée / ton : {p['idea']}\n" if p.get("idea") else "") +
-            f"Nombre de scènes : exactement {n} (film de {n * 10} secondes).\nÉcris le film complet maintenant.")
+    user = (f"Title: \"{p['title']}\"\nGenre: {p.get('genre', '')}\n" + (f"Idea / tone: {p['idea']}\n" if p.get("idea") else "") +
+            f"Number of scenes: exactly {n} (a {n * 10}-second film).\n{voice_rule(p)}\nWrite the complete film now.")
     _set(pid, phase="Écriture du récit", detail="Le texte s'écrit en direct.", script="", think="")
     shown = [0]
 
@@ -320,12 +320,12 @@ async def job_rewrite(job):
     p = _load(pid)
     s = p["scenes"][i]
     await _ensure_llm(job, pid)
-    ctx = (f"Film « {p['title']} ». Synopsis : {p.get('synopsis', '')}\nSTYLE: {p.get('style', '')}\n{p.get('characters', '')}\n\nScènes :\n" +
-           "\n".join(f"{k + 1}. {x['title']} — {x['recit']}" for k, x in enumerate(p["scenes"])))
+    ctx = (f"Film \"{p['title']}\". Synopsis: {p.get('synopsis', '')}\nSTYLE: {p.get('style', '')}\n{p.get('characters', '')}\n\nScenes:\n" +
+           "\n".join(f"{k + 1}. {x['title']} - {x['recit']}" for k, x in enumerate(p["scenes"])))
     ask = (job.get("ask") or "").strip()
-    user = (f"{ctx}\n\nRéécris uniquement la SCENE {i + 1} (« {s['title']} ») en gardant la continuité avec la scène d'avant et celle d'après."
-            + (f" Consigne : {ask}" if ask else "") +
-            f"\nRéponds uniquement avec le bloc de cette scène, au format :\n=== SCENE {i + 1}: <titre>\nRECIT: ...\nPLAN: ...\nDIALOGUE: ...\nSONS: ...")
+    user = (f"{ctx}\n\nRewrite only SCENE {i + 1} (\"{s['title']}\"), keeping continuity with the scene before and the scene after."
+            + (f" Instruction: {ask}" if ask else "") + f"\n{voice_rule(p)}" +
+            f"\nAnswer only with the block of this scene, in this format:\n=== SCENE {i + 1}: <title>\nRECIT: ...\nPLAN: ...\nDIALOGUE: ...\nSONS: ...")
     _set(pid, phase=f"Réécriture du plan {i + 1}", detail="", script="", think="", scene=i)
     full = await _stream(job, pid, [{"role": "system", "content": S.system_prompt()}, {"role": "user", "content": user}],
                          lambda t: _status(pid).update(script=t))
@@ -341,15 +341,34 @@ async def job_rewrite(job):
 
 
 # ---------------------------------------------------------------- shooting
+def voice_rule(p):
+    """What the writer is told about the spoken language of the film."""
+    v = p.get("voice")
+    if v == "none":
+        return "No spoken dialogue in this film: every DIALOGUE field is \"none\"; tell the story with images and sound only."
+    if v in S.VOICES:
+        lang = S.VOICES[v][0]
+        return f"Voices: every DIALOGUE line is written and spoken in {lang}, whatever the characters' origin."
+    return "Voices: write the DIALOGUE lines in the characters' own language."
+
+
 def scene_prompt(p, i):
     s = p["scenes"][i]
     out = (p.get("style") + "\n\n" if p.get("style") else "") + \
           ("Characters and places (keep them exactly consistent):\n" + p["characters"] + "\n\n" if p.get("characters") else "")
     out += f"Shot {i + 1} of {len(p['scenes'])}" + (", continuing seamlessly from the previous shot (same characters, outfits and place)" if i > 0 else "") + f".\n{s.get('plan', '')}"
     if s.get("dialogue"):
-        out += "\n\nDialogue: " + s["dialogue"]
+        v = p.get("voice")
+        if v == "none":
+            pass
+        elif v in S.VOICES:
+            out += f"\n\nDialogue, spoken in {S.VOICES[v][0]} with a natural native accent: " + s["dialogue"]
+        else:
+            out += "\n\nDialogue: " + s["dialogue"]
     if s.get("sons"):
         out += "\n\nAudio: " + s["sons"]
+    if p.get("voice") == "none":
+        out += "\n\nNo speech, no voices."
     if S.get("shot_rules").strip():
         out += "\n\n" + S.get("shot_rules").strip()
     return out[:4800]

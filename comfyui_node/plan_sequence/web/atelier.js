@@ -1,5 +1,11 @@
 // Shared by the Plan-Séquence pages: keeps the server informed that a page is open, gives the pages
 // a styled confirmation dialog (no browser pop-ups), and wires the "Quitter" button.
+// languages the characters can speak: code, label, name given to the models (same list as settings.VOICES)
+window.PS_VOICES = [["fr", "Français", "French"], ["en", "Anglais", "English"], ["es", "Espagnol", "Spanish"], ["de", "Allemand", "German"],
+  ["it", "Italien", "Italian"], ["pt", "Portugais", "Portuguese"], ["ja", "Japonais", "Japanese"], ["ko", "Coréen", "Korean"],
+  ["zh", "Chinois", "Mandarin Chinese"], ["ar", "Arabe", "Arabic"], ["ru", "Russe", "Russian"], ["none", "Sans dialogue", null]];
+window.psVoiceOptions = (sel, value) => { sel.innerHTML = PS_VOICES.map(([c, l]) => `<option value="${c}">${l}</option>`).join(""); sel.value = value || "fr"; };
+
 (function () {
   const ping = () => fetch("/story/ping", { method: "POST" }).catch(() => {});
   ping(); setInterval(ping, 10000);
