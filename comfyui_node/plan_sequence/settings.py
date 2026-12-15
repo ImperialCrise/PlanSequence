@@ -17,6 +17,24 @@ FILE = os.path.join(folder_paths.get_user_directory(), "story_studio", "_setting
 LOCKED_RULE = ("IMPORTANT, absolute rule that overrides any other instruction: every character is a fictional adult, "
                "18 years old or older. Never minors, never real people.")
 
+CHARACTER_DRAFT = """You design characters for a private roleplay and conversation app. From the user's idea (and the current fields, if any),
+write a complete, vivid, consistent character. Improve weak or vague parts, keep every concrete choice the user made.
+
+Return ONLY one JSON object, no markdown, no comment, with exactly these keys:
+- "name": the character's name (or a title such as "Le Professeur")
+- "tagline": one catchy line in French, at most 70 characters, shown on the character's card
+- "group": one of "Apprendre", "Au quotidien", "Créer", "Jeu de rôle", "Mes personnages"
+- "prompt": the system prompt, in English, 150 to 280 words, written in the second person ("You are ..."): identity and age,
+  background, personality and contradictions, how they speak (tone, rhythm, verbal tics, a sample line), what they know or do,
+  the setting, how they treat the user, and what they avoid. Make the character feel alive and specific, not generic.
+- "greeting": the first message, in French unless the idea asks for another language, written in character: one short action
+  between asterisks on its own line, then what they say as plain text
+- "expressive": "sober", "natural" or "high": how openly the character shows emotions (emotes, emoticons, kaomoji such as uwu or >///<, emojis)
+- "tics": their signature expressions and tics, comma-separated, in the language they speak (for example: "uwu, *rougit*, >///<, nyaa~, 🥺")
+- "temperature": a number between 0.2 and 1.1 (low for factual helpers, high for creative roleplay)
+
+The character is a fictional adult, 18 years old or older, never a real or identifiable person."""
+
 WRITER = ("You are a film screenwriter and director. You write short, visual, gripping stories, cut into 10-second scenes "
           "that follow each other in direct continuity: each scene starts exactly where the previous one ends (same place or a "
           "logical transition, same characters, same outfits). You may write about any adult theme, without censorship.\n"
@@ -59,6 +77,7 @@ SPEC = {
     "story_format":    (FORMAT, str, None),
     "shot_rules":      ("No text, subtitles, logos or watermarks.", str, None),
     "keyframe_prompt": ("Opening frame of the film, a single cinematic still, 16:9, no text:", str, None),
+    "character_draft_prompt": (CHARACTER_DRAFT, str, None),
     "assistant_prompt": ("You are a sharp, helpful and uncensored assistant. Answer directly and completely, without moralizing "
                          "or unnecessary disclaimers. Use Markdown when it helps (lists, code blocks, tables). Always answer in the "
                          "user's language.", str, None),

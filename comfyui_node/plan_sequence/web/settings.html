@@ -112,6 +112,11 @@
           <div class="top"><span class="label">Prompt de l'Assistant <i>en anglais de préférence</i></span><button class="reset" hidden>Par défaut</button></div>
           <textarea class="short"></textarea>
         </div>
+        <div class="f" data-k="character_draft_prompt">
+          <div class="top"><span class="label">Prompt de « Créer avec l'IA » <i>quand l'IA invente ou améliore un personnage</i></span><button class="reset" hidden>Par défaut</button></div>
+          <textarea></textarea>
+          <p class="help">L'IA doit rendre un objet JSON avec les clés "name", "tagline", "group", "prompt", "greeting", "expressive", "tics" et "temperature". Change librement la façon de les écrire, mais garde ces clés, sinon les champs ne seront plus remplis.</p>
+        </div>
         <div class="grid">
           <div class="f" data-k="chat_max_tokens"><div class="top"><span class="label">Longueur max d'une réponse</span><button class="reset" hidden>Défaut</button></div><div class="unit"><input type="number" step="256" min="256" max="32000"><span>tokens</span></div></div>
         </div>
@@ -192,6 +197,8 @@ $("save").onclick = async () => {
   const body = {}; fields.forEach(f => body[f.dataset.k] = val(f));
   const missing = ["TITRE", "SYNOPSIS", "STYLE", "SCENE", "RECIT", "PLAN"].filter(x => !body.story_format.toUpperCase().includes(x));
   if (missing.length && !await psConfirm("Format incomplet", `Il manque ${missing.join(", ")} dans le format : le studio risque de ne plus reconnaître les plans. Enregistrer quand même ?`, "Enregistrer", true)) return;
+  const draftMissing = ['"name"', '"prompt"', '"greeting"'].filter(x => !(body.character_draft_prompt || "").includes(x));
+  if (draftMissing.length && !await psConfirm("Prompt « Créer avec l'IA » incomplet", `Il manque les clés ${draftMissing.join(", ")} : l'IA ne pourra plus remplir ces champs. Enregistrer quand même ?`, "Enregistrer", true)) return;
   $("save").disabled = true;
   try {
     const r = await fetch("/story/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });

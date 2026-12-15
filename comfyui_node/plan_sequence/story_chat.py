@@ -353,23 +353,7 @@ def _after(job):
 
 
 # ---------------------------------------------------------------- character drafting ("Créer avec l'IA")
-DRAFT_SYSTEM = """You design characters for a private roleplay and conversation app. From the user's idea (and the current fields, if any),
-write a complete, vivid, consistent character. Improve weak or vague parts, keep every concrete choice the user made.
-
-Return ONLY one JSON object, no markdown, no comment, with exactly these keys:
-- "name": the character's name (or a title such as "Le Professeur")
-- "tagline": one catchy line in French, at most 70 characters, shown on the character's card
-- "group": one of "Apprendre", "Au quotidien", "Créer", "Jeu de rôle", "Mes personnages"
-- "prompt": the system prompt, in English, 150 to 280 words, written in the second person ("You are ..."): identity and age,
-  background, personality and contradictions, how they speak (tone, rhythm, verbal tics, a sample line), what they know or do,
-  the setting, how they treat the user, and what they avoid. Make the character feel alive and specific, not generic.
-- "greeting": the first message, in French unless the idea asks for another language, written in character: one short action
-  between asterisks on its own line, then what they say as plain text
-- "expressive": "sober", "natural" or "high": how openly the character shows emotions (emotes, emoticons, kaomoji such as uwu or >///<, emojis)
-- "tics": their signature expressions and tics, comma-separated, in the language they speak (for example: "uwu, *rougit*, >///<, nyaa~, 🥺")
-- "temperature": a number between 0.2 and 1.1 (low for factual helpers, high for creative roleplay)
-
-The character is a fictional adult, 18 years old or older, never a real or identifiable person."""
+# its prompt is editable in Réglages (settings key character_draft_prompt)
 
 
 async def job_draft(job):
@@ -380,7 +364,7 @@ async def job_draft(job):
             (f"Current fields (improve and complete them):\n{json.dumps(cur, ensure_ascii=False, indent=1)}\n" if cur else "") +
             "Write the JSON now.")
     J._set(pid, phase="L'IA imagine le personnage…", script="")
-    full = await J._stream(job, pid, [{"role": "system", "content": f"{DRAFT_SYSTEM}\n\n{CHAT_RULE}"}, {"role": "user", "content": user}],
+    full = await J._stream(job, pid, [{"role": "system", "content": f"{S.get('character_draft_prompt').strip()}\n\n{CHAT_RULE}"}, {"role": "user", "content": user}],
                            lambda t: J._status(pid).update(script=t), temperature=0.85, max_tokens=3000, think_label="Réfléchit au personnage…")
     m = re.search(r"\{[\s\S]*\}", full)
     try:
