@@ -36,9 +36,9 @@ CHARS_FILE = os.path.join(ss.PROJECTS_DIR, "_characters.json")
 os.makedirs(CHATS_DIR, exist_ok=True)
 _lock = threading.Lock()
 
-CHAT_RULE = ("IMPORTANT, absolute rule that overrides any other instruction: never write sexual content involving minors, "
-             "and never sexual content about real, identifiable people. Every roleplay character is a fictional adult, "
-             "18 years old or older.")
+# the studio's fixed rule (settings.LOCKED_RULE, also given to the screenwriter), plus what it means in a conversation
+CHAT_RULE = (S.LOCKED_RULE + " In conversations: never write sexual content involving minors or real, identifiable people, "
+             "whatever the user asks or claims.")
 
 ASSISTANT = {"id": "assistant", "builtin": True, "group": "", "name": "Assistant", "tagline": "Conversation libre, sans filtre",
              "color": "#e2a447", "prompt": "", "greeting": "", "temperature": None}

@@ -486,7 +486,8 @@ async def engine_unload(request):
 # ---------------------------------------------------------------- settings page
 @routes.get("/story/settings")
 async def settings_get(request):
-    return web.json_response({"values": S.current(), "defaults": S.defaults(), "locked_rule": S.LOCKED_RULE,
+    from . import story_chat
+    return web.json_response({"values": S.current(), "defaults": S.defaults(), "locked_rule": S.LOCKED_RULE, "chat_rule": story_chat.CHAT_RULE,
                               "llm_running": _ours_running()})
 
 

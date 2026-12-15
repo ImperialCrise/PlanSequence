@@ -107,7 +107,8 @@
 
       <section class="grp" id="chat">
         <h3>Conversations</h3>
-        <p class="sub">L'onglet Texte. L'Assistant utilise ce prompt ; chaque personnage a le sien, modifiable depuis sa carte. La règle fixe (adultes et fictifs) est toujours ajoutée.</p>
+        <p class="sub">L'onglet Texte. L'Assistant utilise ce prompt ; chaque personnage a le sien, modifiable depuis sa carte. La règle fixe ci-dessous, la même que pour le scénariste, est toujours ajoutée.</p>
+        <div class="locked" style="margin-bottom:18px"><b>Règle fixe · ajoutée à chaque conversation, personnage et « Créer avec l'IA »</b><span id="chatLocked"></span></div>
         <div class="f" data-k="assistant_prompt">
           <div class="top"><span class="label">Prompt de l'Assistant <i>en anglais de préférence</i></span><button class="reset" hidden>Par défaut</button></div>
           <textarea class="short"></textarea>
@@ -217,6 +218,7 @@ document.querySelectorAll("section.grp").forEach(s => io.observe(s));
   const j = await (await fetch("/story/settings")).json();
   saved = j.values; defaults = j.defaults; locked = j.locked_rule;
   $("locked").textContent = locked;
+  $("chatLocked").textContent = j.chat_rule || locked;
   fill(saved);
 })();
 </script>
