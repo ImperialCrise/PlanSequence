@@ -65,6 +65,8 @@
   .msg.user .md { color: #f6eee2; }
   .msg.bot > div { max-width: 88%; }
   .msg.bot .bubble { width: fit-content; max-width: 100%; }
+  .msg.bot .bubble:has(.code), .msg.bot .bubble:has(table) { width: 100%; }
+  .msg.bot > div:has(.code) { max-width: 100%; }
   .msg .tools { padding: 0 6px; }
   .md { font-size: 14.5px; line-height: 1.7; color: var(--text); word-wrap: break-word; }
   .md p { margin: 0 0 12px; } .md p:last-child { margin-bottom: 0; }
@@ -74,9 +76,17 @@
   .md h3 { font-size: 18px; }
   .md ul, .md ol { margin: 0 0 12px; padding-left: 22px; } .md li { margin: 3px 0; }
   .md code { font: 12.5px var(--mono); background: var(--s2); border: 1px solid var(--line); padding: 1px 5px; }
-  .md pre { background: #0e0d0b; border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; overflow: auto; margin: 0 0 12px; position: relative; }
-  .md pre code { background: none; border: 0; padding: 0; font-size: 12.5px; line-height: 1.6; }
-  .md pre .cp { position: absolute; top: 6px; right: 6px; all: unset; }
+  .md .code { margin: 4px 0 14px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: #0d0c0b; }
+  .md .code-h { display: flex; align-items: center; justify-content: space-between; padding: 0 8px 0 14px; height: 34px; background: #151311;
+    border-bottom: 1px solid var(--line); font: 500 11px/1 var(--ui); letter-spacing: .08em; color: var(--muted); }
+  .md .code-cp { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; padding: 6px 9px; border-radius: 7px; color: var(--dim); font: 500 11.5px/1 var(--ui); }
+  .md .code-cp:hover { color: var(--text); background: var(--s2); }
+  .md .code-cp svg { width: 13px; height: 13px; }
+  .md pre { margin: 0; padding: 14px 16px; overflow: auto; background: none; border: 0; }
+  .md pre code { background: none; border: 0; padding: 0; font: 12.8px/1.65 var(--mono); color: #d9d2c6; tab-size: 4; white-space: pre; }
+  .tk-kw { color: #d98bb6; } .tk-str { color: #a3c585; } .tk-num { color: #e0b067; } .tk-com { color: #6e675d; font-style: italic; }
+  .tk-fn { color: #82b2e0; } .tk-type { color: #e7c07b; } .tk-dec { color: #c9a0f0; } .tk-var { color: #e8956b; }
+  .tk-tag { color: #e8806a; } .tk-attr { color: #e0b067; }
   .md blockquote { margin: 0 0 12px; padding-left: 14px; border-left: 2px solid var(--line-2); color: var(--muted); }
   .md table { border-collapse: collapse; margin: 0 0 12px; font-size: 13px; } .md th, .md td { border: 1px solid var(--line-2); padding: 6px 10px; } .md th { background: var(--s2); }
   .md hr { border: 0; border-top: 1px solid var(--line); margin: 16px 0; }
@@ -251,6 +261,87 @@ const avatar = (c, cls) => `<span class="av ${cls || ""}" style="--c:${esc(c.col
 const eur = v => (v || 0).toLocaleString("fr-FR", { style: "currency", currency: "EUR", maximumFractionDigits: 4 });
 const nf = new Intl.NumberFormat("fr-FR");
 
+/* ---------------- syntax colouring (local, no library) ---------------- */
+const LANG_ALIAS = { js: "javascript", jsx: "javascript", ts: "typescript", tsx: "typescript", py: "python", sh: "bash", shell: "bash", zsh: "bash",
+  ps1: "powershell", ps: "powershell", pwsh: "powershell", yml: "yaml", htm: "html", xml: "html", svg: "html", vue: "html", cs: "csharp", "c++": "cpp",
+  h: "c", hpp: "cpp", rs: "rust", golang: "go", kt: "kotlin", rb: "ruby", md: "markdown", jsonc: "json", bat: "batch", cmd: "batch", gdscript: "python" };
+const LANG_NAME = { javascript: "JavaScript", typescript: "TypeScript", python: "Python", bash: "Bash", powershell: "PowerShell", html: "HTML", css: "CSS",
+  json: "JSON", yaml: "YAML", sql: "SQL", c: "C", cpp: "C++", csharp: "C#", java: "Java", rust: "Rust", go: "Go", php: "PHP", ruby: "Ruby", lua: "Lua",
+  kotlin: "Kotlin", swift: "Swift", markdown: "Markdown", batch: "Batch", toml: "TOML", ini: "INI", dockerfile: "Dockerfile", glsl: "GLSL", hlsl: "HLSL" };
+const KW = new Set(("abstract and as assert async await auto bool boolean break byte case catch char class const constexpr continue def default defer del delete do " +
+  "double elif else enum except export extends extern false final finally float fn for foreach from func function global go goto if impl implements import " +
+  "in include inline instanceof int interface is lambda let long loop match mod module mut namespace new nil none None nonlocal not null or package pass " +
+  "private protected pub public raise readonly ref register return self select short signed sizeof static str string struct super switch template then " +
+  "this throw throws trait true True False try type typedef typeof union unsigned use using val var virtual void volatile where while with yield " +
+  "echo fi esac done elseif end local param process begin foreach-object until unless require").split(" "));
+const SQLKW = /^(select|from|where|join|left|right|inner|outer|on|group|by|order|having|insert|into|values|update|set|delete|create|table|drop|alter|index|primary|key|foreign|references|limit|offset|as|and|or|not|null|is|in|distinct|union|all|case|when|then|else|end|count|sum|avg|min|max|like|between|exists|default|varchar|int|integer|text|boolean|date|timestamp)$/i;
+
+function hl(code, lang) {
+  lang = LANG_ALIAS[lang] || lang;
+  const e = t => t.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const w = (cls, t) => `<span class="tk-${cls}">${e(t)}</span>`;
+  if (lang === "html") {
+    return code.replace(/(<!--[\s\S]*?-->)|(<\/?)([\w:-]+)((?:\s+[\w:@.-]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?)*)(\s*\/?>)|([^<]+|<)/g, (m, com, open, tag, attrs, close, text) => {
+      if (com) return w("com", com);
+      if (tag) return e(open) + w("tag", tag) + attrs.replace(/([\w:@.-]+)(\s*=\s*)?("[^"]*"|'[^']*'|[^\s>]+)?/g, (x, a, eq, v) => w("attr", a) + (eq ? e(eq) : "") + (v ? w("str", v) : "")) .replace(/^\s+/, s => s) + e(close);
+      return e(text);
+    });
+  }
+  const hash = /^(python|bash|powershell|yaml|ruby|toml|ini|dockerfile|r|perl|makefile|nim|elixir)$/.test(lang);
+  const dash = /^(sql|lua|haskell)$/.test(lang);
+  const slash = !hash && !dash || lang === "php";
+  const parts = [];
+  if (lang === "python") parts.push(String.raw`(?<str>[rbfu]{0,2}"""[\s\S]*?(?:"""|$)|[rbfu]{0,2}'''[\s\S]*?(?:'''|$))`);
+  if (slash) parts.push(String.raw`(?<com>\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$))`);
+  if (hash) parts.push(String.raw`(?<com>#[^\n]*)`);
+  if (lang === "powershell") parts.push(String.raw`(?<com><#[\s\S]*?(?:#>|$))`);
+  if (dash) parts.push(String.raw`(?<com>--[^\n]*)`);
+  if (lang === "batch") parts.push(String.raw`(?<com>(?:^|\n)\s*(?:rem|::)[^\n]*)`);
+  parts.push(String.raw`(?<key>"(?:\\.|[^"\\\n])*"(?=\s*:))`);
+  parts.push(String.raw`(?<str>"(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?|` + "`(?:\\\\.|[^`\\\\])*`?)");
+  parts.push(String.raw`(?<dec>@[\w.]+)`);
+  parts.push(String.raw`(?<var>\$[\w:]+|\$\{[^}\n]*\})`);
+  parts.push(String.raw`(?<num>\b(?:0x[\da-fA-F]+|\d[\d_]*(?:\.\d+)?(?:e[+-]?\d+)?)[a-zA-Z]*\b)`);
+  parts.push(String.raw`(?<word>[A-Za-z_][\w-]*)`);
+  const re = new RegExp(parts.join("|"), "g");
+  let out = "", last = 0, m;
+  while ((m = re.exec(code))) {
+    if (m.index === re.lastIndex) { re.lastIndex++; continue; }
+    out += e(code.slice(last, m.index)); last = re.lastIndex;
+    const g = m.groups, t = m[0];
+    if (g.com) out += w("com", t);
+    else if (g.key) out += w(lang === "json" ? "attr" : "str", t);
+    else if (g.str) out += w("str", t);
+    else if (g.dec) out += w("dec", t);
+    else if (g.var) out += w(lang === "bash" || lang === "powershell" || lang === "php" ? "var" : "str", t);
+    else if (g.num) out += w("num", t);
+    else if (g.word) {
+      const after = code.slice(re.lastIndex).match(/^\s*\(/);
+      if (lang === "sql" ? SQLKW.test(t) : KW.has(t) || (lang === "powershell" && /^-\w+$/.test(t))) out += w("kw", t);
+      else if (lang === "css" && after === null && /^[a-z-]+$/.test(t) && /^\s*:/.test(code.slice(re.lastIndex))) out += w("attr", t);
+      else if (after) out += w("fn", t);
+      else if (/^[A-Z][a-z0-9]+[A-Z]?\w*$/.test(t) && lang !== "markdown") out += w("type", t);
+      else if (lang === "powershell" && /^[A-Z][a-z]+-[A-Z]\w+$/.test(t)) out += w("fn", t);
+      else out += e(t);
+    }
+    else out += e(t);
+  }
+  return out + e(code.slice(last));
+}
+const unesc = t => t.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+function codeBlock(raw, lang) {
+  lang = (lang || "").trim().toLowerCase().split(/\s+/)[0];
+  const key = LANG_ALIAS[lang] || lang;
+  const name = LANG_NAME[key] || (lang ? lang : "Code");
+  return `<div class="code"><div class="code-h"><span>${esc(name)}</span><button class="code-cp" type="button">${ICON_COPY}Copier</button></div><pre><code>${hl(raw, key)}</code></pre></div>`;
+}
+const ICON_COPY = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8"/></svg>';
+document.addEventListener("click", e => {
+  const b = e.target.closest(".code-cp"); if (!b) return;
+  navigator.clipboard.writeText(b.closest(".code").querySelector("code").textContent);
+  const old = b.innerHTML; b.innerHTML = "✓ Copié"; setTimeout(() => b.innerHTML = old, 1400);
+});
+
 /* ---------------- Markdown (safe: everything is escaped first) ---------------- */
 function inline(t) {
   return t.replace(/`([^`]+)`/g, (_, c) => `<code>${c}</code>`)
@@ -264,10 +355,10 @@ function md(src) {
   const flush = () => { if (para.length) { out.push(`<p>${inline(para.join("<br>"))}</p>`); para = []; } };
   while (i < lines.length) {
     const l = lines[i];
-    if (/^```/.test(l)) {
-      flush(); const code = []; i++;
-      while (i < lines.length && !/^```/.test(lines[i])) code.push(lines[i++]);
-      i++; out.push(`<pre><code>${code.join("\n")}</code></pre>`); continue;
+    if (/^\s*```/.test(l)) {
+      flush(); const lang = l.replace(/^\s*```/, ""); const code = []; i++;
+      while (i < lines.length && !/^\s*```\s*$/.test(lines[i])) code.push(lines[i++]);
+      i++; out.push(codeBlock(unesc(code.join("\n")), unesc(lang))); continue;
     }
     if (/^#{1,3} /.test(l)) { flush(); const n = l.match(/^#+/)[0].length; out.push(`<h${n}>${inline(l.replace(/^#+ /, ""))}</h${n}>`); i++; continue; }
     if (/^(-{3,}|\*{3,})$/.test(l.trim())) { flush(); out.push("<hr>"); i++; continue; }
