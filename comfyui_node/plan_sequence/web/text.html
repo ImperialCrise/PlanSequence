@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Plan-Séquence · Texte</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="atelier.css">
+<style>
+  html, body { height: 100%; }
+  body { display: flex; flex-direction: column; overflow: hidden; }
+  .app { flex: 1; min-height: 0; display: grid; grid-template-columns: 300px minmax(0, 1fr); }
+  @media (max-width: 860px) { .app { grid-template-columns: 1fr; } .side { display: none; } }
+
+  /* ---------- sidebar ---------- */
+  .side { border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; background: #0d0c0a; }
+  .side .top { padding: 16px; display: flex; flex-direction: column; gap: 10px; border-bottom: 1px solid var(--line); }
+  .side .top .newchat { all: unset; box-sizing: border-box; width: 100%; height: 40px; display: flex; align-items: center; gap: 10px; padding: 0 14px;
+    border-radius: 10px; border: 1px solid var(--line-2); color: var(--text); font: 500 13px/1 var(--ui); cursor: pointer; transition: border-color .15s, background .15s; }
+  .side .top .newchat:hover { border-color: var(--amber); background: rgba(226,164,71,.06); }
+  .side .top .newchat svg { width: 16px; height: 16px; color: var(--amber); }
+  .side input[type=search] { all: unset; box-sizing: border-box; width: 100%; height: 36px; padding: 0 14px; border-radius: 10px; background: var(--s1); border: 1px solid var(--line); font: 13px var(--ui); color: var(--text); transition: border-color .15s; }
+  .side input[type=search]:focus { border-color: rgba(226,164,71,.55); }
+  .side input[type=search]::placeholder { color: var(--dim); }
+  .side .foot .chars { all: unset; box-sizing: border-box; height: 36px; display: flex; align-items: center; gap: 10px; padding: 0 12px; border-radius: 10px;
+    color: var(--muted); font: 500 13px/1 var(--ui); cursor: pointer; }
+  .side .foot .chars:hover { background: var(--s1); color: var(--text); }
+  .side .foot .chars svg { width: 16px; height: 16px; }
+  .side input[type=search] { height: 34px; padding: 0 12px; font-size: 13px; }
+  .list { flex: 1; overflow: auto; padding: 8px; }
+  .grp { font: 500 10px/1 var(--ui); letter-spacing: .24em; text-transform: uppercase; color: var(--dim); padding: 14px 10px 8px; }
+  .item { position: relative; display: grid; grid-template-columns: 26px 1fr; gap: 10px; align-items: center; padding: 9px 10px; cursor: pointer; border-radius: 10px; margin-bottom: 2px; }
+  .item:hover { background: var(--s1); }
+  .item.on { background: var(--s2); box-shadow: inset 2px 0 0 var(--amber); }
+  .item .t { font-size: 13px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 22px; }
+  .item .s { font-size: 11.5px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 22px; }
+  .item .x { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); opacity: 0; color: var(--dim); font-size: 12px; padding: 4px; }
+  .item:hover .x { opacity: 1; } .item .x:hover { color: var(--err); }
+  .item .live { position: absolute; right: 10px; top: 12px; width: 7px; height: 7px; border-radius: 50%; background: var(--amber); animation: led 1s steps(2) infinite; }
+  .av { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font: 600 12px/1 var(--ui); color: #120d05; background: var(--c, var(--amber)); flex: none; }
+  .av.lg { width: 44px; height: 44px; font-size: 18px; }
+  .av.xl { width: 64px; height: 64px; font-size: 26px; }
+  .side .foot { border-top: 1px solid var(--line); padding: 12px 16px; display: flex; flex-direction: column; gap: 8px; }
+  .side .foot .statline { font: 11px/1.4 var(--mono); color: var(--dim); }
+
+  /* ---------- main ---------- */
+  .main { display: flex; flex-direction: column; min-height: 0; position: relative; }
+  .chead { display: flex; align-items: center; gap: 14px; padding: 12px 22px; border-bottom: 1px solid var(--line); min-height: 64px; }
+  .chead .who { flex: 1; min-width: 0; }
+  .chead .who input { all: unset; display: block; width: 100%; font: italic 400 20px/1.2 var(--serif); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chead .who small { display: block; color: var(--dim); font-size: 12px; margin-top: 3px; }
+  .chead .st { font: 11px/1.3 var(--mono); color: var(--dim); text-align: right; }
+  .scroll { flex: 1; overflow: auto; }
+  .thread { max-width: 860px; margin: 0 auto; padding: 26px 24px 30px; }
+  .msg { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 14px; margin-bottom: 26px; animation: rise .25s ease both; }
+  .msg .av { width: 30px; height: 30px; font-size: 13px; margin-top: 2px; }
+  .msg.user .av { background: var(--s3); color: var(--text); border: 1px solid var(--line-2); }
+  .msg .name { font: 500 10.5px/1 var(--ui); letter-spacing: .2em; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; display: flex; gap: 12px; align-items: baseline; }
+  .msg .name .meta { font: 10.5px var(--mono); letter-spacing: 0; text-transform: none; color: var(--dim); }
+  .msg .bubble { display: inline-block; max-width: 100%; padding: 13px 18px; border-radius: 20px 20px 20px 6px; background: var(--s1); border: 1px solid var(--line); }
+  .msg.user { grid-template-columns: minmax(0, 1fr); }
+  .msg.user > .av, .msg.user .name { display: none; }
+  .msg.user > div { justify-self: end; max-width: 78%; display: flex; flex-direction: column; align-items: flex-end; }
+  .msg.user .bubble { border-radius: 20px 20px 6px 20px; background: linear-gradient(160deg, rgba(226,164,71,.2), rgba(226,164,71,.1)); border-color: rgba(226,164,71,.32); }
+  .msg.user .md { color: #f6eee2; }
+  .msg.bot > div { max-width: 88%; }
+  .msg.bot .bubble { width: fit-content; max-width: 100%; }
+  .msg .tools { padding: 0 6px; }
+  .md { font-size: 14.5px; line-height: 1.7; color: var(--text); word-wrap: break-word; }
+  .md p { margin: 0 0 12px; } .md p:last-child { margin-bottom: 0; }
+  .md em { color: #cbbfae; }
+  .md strong { color: #fff6e8; }
+  .md h1, .md h2, .md h3 { font: italic 400 22px/1.25 var(--serif); margin: 18px 0 10px; }
+  .md h3 { font-size: 18px; }
+  .md ul, .md ol { margin: 0 0 12px; padding-left: 22px; } .md li { margin: 3px 0; }
+  .md code { font: 12.5px var(--mono); background: var(--s2); border: 1px solid var(--line); padding: 1px 5px; }
+  .md pre { background: #0e0d0b; border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; overflow: auto; margin: 0 0 12px; position: relative; }
+  .md pre code { background: none; border: 0; padding: 0; font-size: 12.5px; line-height: 1.6; }
+  .md pre .cp { position: absolute; top: 6px; right: 6px; all: unset; }
+  .md blockquote { margin: 0 0 12px; padding-left: 14px; border-left: 2px solid var(--line-2); color: var(--muted); }
+  .md table { border-collapse: collapse; margin: 0 0 12px; font-size: 13px; } .md th, .md td { border: 1px solid var(--line-2); padding: 6px 10px; } .md th { background: var(--s2); }
+  .md hr { border: 0; border-top: 1px solid var(--line); margin: 16px 0; }
+  .think { margin-bottom: 10px; }
+  .think summary { cursor: pointer; font: 11px var(--mono); color: var(--dim); list-style: none; }
+  .think summary::before { content: "▸ "; } .think[open] summary::before { content: "▾ "; }
+  .think div { white-space: pre-wrap; font: 12px/1.6 var(--mono); color: var(--dim); border-left: 1px solid var(--line-2); padding: 6px 0 6px 12px; margin-top: 6px; max-height: 260px; overflow: auto; }
+  .tools { display: flex; gap: 4px; margin-top: 8px; opacity: 0; transition: opacity .15s; }
+  .msg:hover .tools, .msg.last .tools { opacity: 1; }
+  .tools button { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; font: 500 11.5px/1 var(--ui); color: var(--dim);
+    padding: 6px 10px; border-radius: 8px; transition: background .15s, color .15s; }
+  .tools button:hover { color: var(--text); background: var(--s2); }
+  .tools svg { width: 14px; height: 14px; }
+  .caret { display: inline-block; width: 8px; height: 15px; background: var(--amber); vertical-align: -2px; margin-left: 2px; animation: led 1s steps(2) infinite; }
+  .waiting { font: 12px var(--mono); color: var(--muted); display: flex; align-items: center; gap: 10px; }
+  .waiting::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--amber); animation: led 1s steps(2) infinite; }
+  .msg.err .md { color: var(--err); }
+  @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
+
+  .composer { padding: 10px 22px 18px; background: linear-gradient(0deg, var(--bg) 70%, rgba(11,10,9,0)); }
+  .composer .box { max-width: 820px; margin: 0 auto; display: flex; gap: 12px; align-items: flex-end; background: var(--s1);
+    border: 1px solid var(--line-2); border-radius: 18px; padding: 10px 10px 10px 20px; box-shadow: 0 10px 40px rgba(0,0,0,.45);
+    transition: border-color .18s, box-shadow .18s; }
+  .composer .box:focus-within { border-color: rgba(226,164,71,.55); box-shadow: 0 10px 40px rgba(0,0,0,.45), 0 0 0 4px rgba(226,164,71,.08); }
+  .composer textarea { flex: 1; border: 0 !important; background: transparent !important; outline: 0; box-shadow: none; resize: none;
+    padding: 8px 0; margin: 0; min-height: 24px; max-height: 240px; overflow-y: auto; font: 15px/1.55 var(--body); color: var(--text); border-radius: 0; }
+  .composer textarea::placeholder { color: var(--dim); }
+  .composer .hint { max-width: 820px; margin: 9px auto 0; padding: 0 6px; font: 11px var(--ui); color: var(--dim); display: flex; justify-content: space-between; gap: 10px; }
+  .composer kbd { font: 10px var(--mono); color: var(--muted); border: 1px solid var(--line-2); border-bottom-width: 2px; border-radius: 4px; padding: 1px 5px; margin: 0 2px; }
+  .send { all: unset; flex: none; box-sizing: border-box; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; cursor: pointer;
+    background: var(--amber); color: #170f03; transition: background .15s, transform .12s, opacity .15s; }
+  .send:hover { background: var(--amber-2, #f0b860); }
+  .send:active { transform: scale(.94); }
+  .send svg { width: 18px; height: 18px; }
+  .send.off { background: var(--s3); color: var(--dim); cursor: default; }
+  .send.stop { background: var(--text); color: #0b0a09; }
+  .send.stop:hover { background: #fff; }
+
+  /* ---------- start screen / characters ---------- */
+  .start { max-width: 980px; margin: 0 auto; padding: 50px 24px 40px; }
+  .start h2 { font: italic 400 clamp(34px, 4vw, 52px)/1.05 var(--serif); margin: 14px 0 8px; letter-spacing: -.02em; }
+  .start p.lead { color: var(--muted); margin: 0 0 30px; }
+  .eyebrow { font: 500 11px/1 var(--ui); letter-spacing: .32em; text-transform: uppercase; color: var(--amber); }
+  .cgroup { font: 500 11px/1 var(--ui); letter-spacing: .28em; text-transform: uppercase; color: var(--muted); margin: 34px 0 14px; display: flex; align-items: center; gap: 14px; }
+  .cgroup::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+  .cintro { font: italic 400 26px/1.2 var(--serif); color: var(--text); margin: 44px 0 4px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
+  .ccard { position: relative; border: 1px solid var(--line); border-radius: 14px; background: var(--s1); padding: 18px; cursor: pointer; transition: border-color .15s, transform .15s; display: flex; flex-direction: column; gap: 12px; min-height: 160px; animation: rise .3s ease both; }
+  .ccard:hover { border-color: var(--c, var(--amber)); transform: translateY(-2px); }
+  .ccard .n { font: italic 400 21px/1.15 var(--serif); }
+  .ccard .tg { color: var(--muted); font-size: 12.5px; flex: 1; }
+  .ccard .ed { position: absolute; top: 12px; right: 12px; all: unset; cursor: pointer; font: 500 10px/1 var(--ui); letter-spacing: .14em; text-transform: uppercase; color: var(--dim); opacity: 0; padding: 4px; }
+  .ccard:hover .ed { opacity: 1; } .ccard .ed:hover { color: var(--text); }
+  .ccard.hero { flex-direction: row; align-items: center; gap: 26px; min-height: 0; padding: 28px 32px; border-radius: 18px; margin-bottom: 8px;
+    background: radial-gradient(120% 160% at 0% 0%, rgba(226,164,71,.16), transparent 55%), var(--s1); border-color: rgba(226,164,71,.3); }
+  .ccard.hero:hover { border-color: var(--amber); }
+  .ccard.hero .av { width: 72px; height: 72px; font-size: 30px; box-shadow: 0 0 0 6px rgba(226,164,71,.12); }
+  .ccard.hero .n { font-size: 34px; }
+  .ccard.hero .tg { font-size: 14px; flex: none; margin-top: 6px; }
+  .ccard.hero .go { margin-left: auto; flex: none; display: inline-flex; align-items: center; gap: 10px; height: 44px; padding: 0 22px; border-radius: 999px;
+    background: var(--amber); color: #170f03; font: 600 13px/1 var(--ui); transition: background .15s; }
+  .ccard.hero:hover .go { background: var(--amber-2); }
+  .ccard.add { border-style: dashed; align-items: center; justify-content: center; color: var(--muted); font: 500 11px/1 var(--ui); letter-spacing: .2em; text-transform: uppercase; }
+  .ccard.add span { font: 300 40px/1 var(--serif); color: var(--amber); }
+
+  .editor { position: fixed; inset: 0; z-index: 80; background: rgba(5,4,3,.7); display: none; justify-content: flex-end; }
+  .editor.on { display: flex; }
+  .editor .panel { width: min(560px, 100%); height: 100%; overflow: auto; border: 0; border-left: 1px solid var(--line-2); background: var(--s1); padding: 26px; display: flex; flex-direction: column; gap: 18px; animation: slide .2s ease; }
+  @keyframes slide { from { transform: translateX(30px); opacity: 0; } }
+  .editor h3 { margin: 0; font: italic 400 28px/1.1 var(--serif); }
+  .editor .row { display: flex; gap: 14px; align-items: center; }
+  .editor textarea { min-height: 120px; font: 13px/1.6 var(--body); }
+  .editor textarea.big { min-height: 220px; }
+  .swatches { display: flex; gap: 8px; flex-wrap: wrap; }
+  .swatches i { width: 26px; height: 26px; border-radius: 50%; cursor: pointer; border: 2px solid transparent; }
+  .swatches i.on { border-color: var(--text); }
+  .editor .acts { display: flex; gap: 8px; margin-top: auto; padding-top: 16px; border-top: 1px solid var(--line); }
+  .editor .help { color: var(--dim); font-size: 12px; margin-top: 6px; }
+  .range { display: flex; align-items: center; gap: 12px; } .range input { flex: 1; accent-color: var(--amber); } .range b { font: 12px var(--mono); min-width: 80px; text-align: right; color: var(--muted); font-weight: 400; }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="mark" href="story.html#/"><span class="glyph"><img src="logo.svg" alt="" width="26" height="26" style="display:block"></span><span class="name">Plan-Séquence</span><span class="tag">Studio de cinéma</span></a>
+  <nav class="tabs-nav"><a href="story.html#/" data-nav="home">Accueil</a><a href="story.html#/films" data-nav="films">Films</a><a href="video.html" data-nav="video">Vidéo</a><a href="index.html" data-nav="images">Images</a><a href="text.html" data-nav="text" class="on">Texte</a></nav>
+  <span class="spacer"></span>
+  <button class="btn ghost" data-quit title="Tout éteindre et libérer la carte graphique">Quitter</button>
+</header>
+
+<div class="app">
+  <aside class="side">
+    <div class="top">
+      <button class="newchat" id="newBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Nouvelle conversation</button>
+      <input type="search" id="search" placeholder="Rechercher…">
+    </div>
+    <div class="list" id="list"></div>
+    <div class="foot">
+      <button class="chars" id="charsBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M17.5 14.5c2.2.3 3.6 2 4 4.5"/></svg>Personnages</button>
+      <div class="statline" id="allStats"></div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="chead" id="chead" hidden>
+      <span class="av lg" id="hAv"></span>
+      <div class="who"><input id="hTitle" spellcheck="false"><small id="hSub"></small></div>
+      <div class="st" id="hStats"></div>
+    </div>
+    <div class="scroll" id="scroll">
+      <div class="start" id="start">
+        <div class="eyebrow">Texte</div>
+        <h2>Avec qui veux-tu parler ?</h2>
+        <p class="lead">Une conversation libre avec le modèle de texte, ou un personnage avec sa propre personnalité. Tout reste sur ton PC.</p>
+        <div id="cards"></div>
+      </div>
+      <div class="thread" id="thread" hidden></div>
+    </div>
+    <div class="composer" id="composer" hidden>
+      <div class="box">
+        <textarea id="input" rows="1" placeholder="Écris ton message…"></textarea>
+        <button class="send off" id="sendBtn" title="Envoyer (Entrée)"></button>
+      </div>
+      <div class="hint"><span id="hint"><kbd>Entrée</kbd> envoyer · <kbd>Maj</kbd>+<kbd>Entrée</kbd> nouvelle ligne</span><span id="qinfo"></span></div>
+    </div>
+  </main>
+</div>
+
+<div class="editor" id="editor">
+  <div class="panel">
+    <div class="row"><span class="av xl" id="eAv">?</span><div><div class="eyebrow" id="eKicker">Nouveau personnage</div><h3 id="eHead">Personnage</h3></div></div>
+    <div><div class="label">Nom</div><input type="text" id="eName" maxlength="60" placeholder="Lena Varga"></div>
+    <div><div class="label">Accroche <i>une ligne, visible sur sa carte</i></div><input type="text" id="eTag" maxlength="120" placeholder="Pilote de course désabusée, 34 ans"></div>
+    <div><div class="label">Catégorie</div><select id="eGroup"></select></div>
+    <div><div class="label">Couleur</div><div class="swatches" id="eColors"></div></div>
+    <div><div class="label">Personnalité &amp; instructions <i>prompt système, en anglais de préférence</i></div>
+      <textarea class="big" id="ePrompt" placeholder="You are Lena Varga, a 34-year-old retired rally driver turned mechanic in Budapest. Dry humor, blunt, secretly romantic. You speak in short sentences…"></textarea>
+      <div class="help">Qui il est, son passé, sa façon de parler, ce qu'il sait, le décor. Une règle fixe est toujours ajoutée : personnages adultes et fictifs, jamais de mineurs.</div></div>
+    <div><div class="label">Premier message <i>optionnel, ouvre chaque conversation</i></div><textarea id="eGreet" placeholder="*Elle essuie ses mains pleines de cambouis.* Encore toi ?"></textarea></div>
+    <div><div class="label">Créativité <i>température</i></div><div class="range"><input type="range" id="eTemp" min="0" max="1.5" step="0.05"><b id="eTempV"></b></div></div>
+    <div class="acts">
+      <button class="btn danger" id="eDel">Supprimer</button>
+      <span style="flex:1"></span>
+      <button class="btn ghost" id="eCancel">Annuler</button>
+      <button class="btn primary" id="eSave">Enregistrer</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="atelier.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const COLORS = ["#e2a447", "#d64a33", "#8fb573", "#7ea6c9", "#c98fb2", "#d6c27a", "#a08ad0", "#6fb7a8", "#e08a5c", "#9a9187"];
+let CHARS = [], CHATS = [], C = null, pollT = null, live = false;
+
+function toast(t, err) { const e = $("toast"); e.textContent = t; e.className = "toast show" + (err ? " err" : ""); clearTimeout(e._t); e._t = setTimeout(() => e.className = "toast", 3600); }
+async function api(path, body, method) {
+  const r = await fetch(path, body === undefined && !method ? {} : { method: method || "POST", headers: { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || j.error) throw new Error(j.error || "erreur " + r.status);
+  return j;
+}
+const esc = t => String(t ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const charOf = id => CHARS.find(c => c.id === id) || CHARS[0] || { id: "assistant", name: "Assistant", color: "#e2a447" };
+const initial = n => (n || "?").trim().charAt(0).toUpperCase();
+const avatar = (c, cls) => `<span class="av ${cls || ""}" style="--c:${esc(c.color)}">${esc(c.id === "assistant" ? "✦" : initial(c.name))}</span>`;
+const eur = v => (v || 0).toLocaleString("fr-FR", { style: "currency", currency: "EUR", maximumFractionDigits: 4 });
+const nf = new Intl.NumberFormat("fr-FR");
+
+/* ---------------- Markdown (safe: everything is escaped first) ---------------- */
+function inline(t) {
+  return t.replace(/`([^`]+)`/g, (_, c) => `<code>${c}</code>`)
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>")
+    .replace(/(^|\W)_([^_\n]+)_(?=\W|$)/g, "$1<em>$2</em>");
+}
+function md(src) {
+  const out = [], lines = esc(src).split("\n");
+  let i = 0, para = [];
+  const flush = () => { if (para.length) { out.push(`<p>${inline(para.join("<br>"))}</p>`); para = []; } };
+  while (i < lines.length) {
+    const l = lines[i];
+    if (/^```/.test(l)) {
+      flush(); const code = []; i++;
+      while (i < lines.length && !/^```/.test(lines[i])) code.push(lines[i++]);
+      i++; out.push(`<pre><code>${code.join("\n")}</code></pre>`); continue;
+    }
+    if (/^#{1,3} /.test(l)) { flush(); const n = l.match(/^#+/)[0].length; out.push(`<h${n}>${inline(l.replace(/^#+ /, ""))}</h${n}>`); i++; continue; }
+    if (/^(-{3,}|\*{3,})$/.test(l.trim())) { flush(); out.push("<hr>"); i++; continue; }
+    if (/^&gt; ?/.test(l)) { flush(); const q = []; while (i < lines.length && /^&gt; ?/.test(lines[i])) q.push(lines[i++].replace(/^&gt; ?/, "")); out.push(`<blockquote>${inline(q.join("<br>"))}</blockquote>`); continue; }
+    if (/^\s*[-*+] /.test(l)) { flush(); const it = []; while (i < lines.length && /^\s*[-*+] /.test(lines[i])) it.push(`<li>${inline(lines[i++].replace(/^\s*[-*+] /, ""))}</li>`); out.push(`<ul>${it.join("")}</ul>`); continue; }
+    if (/^\s*\d+[.)] /.test(l)) { flush(); const it = []; while (i < lines.length && /^\s*\d+[.)] /.test(lines[i])) it.push(`<li>${inline(lines[i++].replace(/^\s*\d+[.)] /, ""))}</li>`); out.push(`<ol>${it.join("")}</ol>`); continue; }
+    if (/^\|.*\|\s*$/.test(l) && i + 1 < lines.length && /^\|[\s:|-]+\|\s*$/.test(lines[i + 1])) {
+      flush(); const row = s => s.trim().replace(/^\||\|$/g, "").split("|").map(x => inline(x.trim()));
+      const head = row(l); i += 2; const body = [];
+      while (i < lines.length && /^\|.*\|\s*$/.test(lines[i])) body.push(row(lines[i++]));
+      out.push(`<table><tr>${head.map(h => `<th>${h}</th>`).join("")}</tr>${body.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join("")}</tr>`).join("")}</table>`); continue;
+    }
+    if (!l.trim()) { flush(); i++; continue; }
+    para.push(l); i++;
+  }
+  flush();
+  return out.join("");
+}
+
+/* ---------------- sidebar ---------------- */
+async function loadAll() {
+  [CHARS, CHATS] = await Promise.all([api("/story/chat/characters"), api("/story/chats")]);
+  renderList(); renderCards();
+  const t = CHATS.reduce((a, c) => { const s = c.stats || {}; a.tokens += s.tokens || 0; a.eur += s.eur || 0; a.wh += s.wh || 0; return a; }, { tokens: 0, eur: 0, wh: 0 });
+  $("allStats").textContent = CHATS.length ? `${CHATS.length} conversation${CHATS.length > 1 ? "s" : ""} · ${nf.format(t.tokens)} tokens · ${eur(t.eur)}` : "";
+}
+function renderList() {
+  const q = $("search").value.trim().toLowerCase(), L = $("list"); L.innerHTML = "";
+  const day = 86400 * 1000, now = Date.now();
+  const groups = [["Aujourd'hui", c => now - c.updated * 1000 < day], ["7 derniers jours", c => now - c.updated * 1000 < 7 * day], ["Plus ancien", () => true]];
+  const seen = new Set();
+  const items = CHATS.filter(c => !q || (c.title + " " + c.last + " " + charOf(c.character).name).toLowerCase().includes(q));
+  for (const [label, test] of groups) {
+    const g = items.filter(c => !seen.has(c.id) && test(c)); if (!g.length) continue;
+    L.insertAdjacentHTML("beforeend", `<div class="grp">${label}</div>`);
+    g.forEach(c => {
+      seen.add(c.id);
+      const ch = charOf(c.character), d = document.createElement("div");
+      d.className = "item" + (C && C.id === c.id ? " on" : "");
+      d.innerHTML = `${avatar(ch)}<div style="min-width:0"><div class="t"></div><div class="s"></div></div><span class="x" title="Supprimer">✕</span>`;
+      d.querySelector(".t").textContent = c.title; d.querySelector(".s").textContent = ch.id === "assistant" ? c.last : `${ch.name} · ${c.last}`;
+      d.onclick = () => openChat(c.id);
+      d.querySelector(".x").onclick = async e => { e.stopPropagation(); if (!await psConfirm("Supprimer cette conversation ?", "Elle sera définitivement effacée.", "Supprimer", true)) return; try { await api("/story/chat/" + c.id, undefined, "DELETE"); if (C && C.id === c.id) showStart(); loadAll(); } catch (er) { toast(er.message, true); } };
+      L.appendChild(d);
+    });
+  }
+  if (!items.length) L.innerHTML = `<div class="grp" style="letter-spacing:.05em;text-transform:none">${q ? "Aucun résultat." : "Aucune conversation pour l'instant."}</div>`;
+}
+$("search").addEventListener("input", renderList);
+
+/* ---------------- start screen ---------------- */
+const GROUPS = ["Apprendre", "Au quotidien", "Créer", "Jeu de rôle", "Mes personnages"];
+function card(c, k) {
+  const d = document.createElement("div"); d.className = "ccard"; d.style.setProperty("--c", c.color); d.style.animationDelay = Math.min(k, 12) * 30 + "ms";
+  d.innerHTML = `${avatar(c, "lg")}<div class="n"></div><div class="tg"></div>${c.builtin ? "" : '<button class="ed">Modifier</button>'}`;
+  d.querySelector(".n").textContent = c.name; d.querySelector(".tg").textContent = c.tagline || "";
+  d.onclick = () => newChat(c.id);
+  if (!c.builtin) d.querySelector(".ed").onclick = e => { e.stopPropagation(); editChar(c); };
+  return d;
+}
+function renderCards() {
+  const box = $("cards"); box.innerHTML = "";
+  const section = (title, list, withAdd) => {
+    if (!list.length && !withAdd) return;
+    if (title) box.insertAdjacentHTML("beforeend", `<div class="cgroup">${esc(title)}</div>`);
+    const g = document.createElement("div"); g.className = "cards"; box.appendChild(g);
+    list.forEach((c, k) => g.appendChild(card(c, k)));
+    if (withAdd) { const add = document.createElement("div"); add.className = "ccard add"; add.innerHTML = "<span>+</span>Créer un personnage"; add.onclick = () => editChar(null); g.appendChild(add); }
+  };
+  CHARS.filter(c => c.builtin).forEach(c => {
+    const d = document.createElement("div"); d.className = "ccard hero"; d.style.setProperty("--c", c.color);
+    d.innerHTML = `${avatar(c)}<div><div class="n">${esc(c.name)}</div><div class="tg">Une conversation libre avec le modèle de texte, sans filtre : questions, code, écriture, idées…</div></div><span class="go">Démarrer <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>`;
+    d.onclick = () => newChat(c.id); box.appendChild(d);
+  });
+  box.insertAdjacentHTML("beforeend", `<div class="cintro">Ou parle à un personnage</div>`);
+  const known = GROUPS.slice(0, -1);
+  known.forEach(g => section(g, CHARS.filter(c => !c.builtin && c.group === g)));
+  section("Mes personnages", CHARS.filter(c => !c.builtin && !known.includes(c.group)), true);
+}
+function showStart() {
+  C = null; clearTimeout(pollT); live = false;
+  $("start").hidden = false; $("thread").hidden = true; $("composer").hidden = true; $("chead").hidden = true;
+  history.replaceState(null, "", "text.html"); renderList();
+}
+$("newBtn").onclick = showStart;
+$("charsBtn").onclick = showStart;
+
+/* ---------------- a conversation ---------------- */
+async function newChat(charId) {
+  try { const c = await api("/story/chats", { character: charId }); await loadAll(); openChat(c.id); } catch (e) { toast(e.message, true); }
+}
+async function openChat(id) {
+  try { C = await api("/story/chat/" + id); } catch { toast("Conversation introuvable.", true); return showStart(); }
+  history.replaceState(null, "", "text.html?c=" + id);
+  $("start").hidden = true; $("thread").hidden = false; $("composer").hidden = false; $("chead").hidden = false;
+  renderHead(); renderThread(); renderList();
+  $("input").focus();
+  follow();
+}
+function renderHead() {
+  const ch = charOf(C.character);
+  $("hAv").outerHTML = avatar(ch, "lg").replace('class="av lg"', 'class="av lg" id="hAv"');
+  $("hTitle").value = C.title || "Nouvelle conversation";
+  $("hSub").textContent = ch.id === "assistant" ? "Assistant · modèle de texte non censuré" : `${ch.name}${ch.tagline ? " · " + ch.tagline : ""}`;
+  const s = C.stats || {};
+  $("hStats").innerHTML = s.tokens ? `${nf.format(s.tokens)} tokens<br>${(s.wh || 0).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} Wh · ${eur(s.eur)}` : "";
+}
+$("hTitle").addEventListener("change", async () => { if (!C) return; C.title = $("hTitle").value.trim(); await api("/story/chat/" + C.id, { title: C.title }); loadAll(); });
+$("hTitle").addEventListener("keydown", e => { if (e.key === "Enter") e.target.blur(); });
+
+function msgEl(m, idx, isLast) {
+  const ch = charOf(C.character), user = m.role === "user";
+  const d = document.createElement("div"); d.className = "msg " + (user ? "user" : "bot") + (isLast ? " last" : "");
+  const who = user ? `<span class="av">Toi</span>` : avatar(ch);
+  const meta = !user && m.tokens ? `${nf.format(m.tokens)} tokens${m.seconds ? " · " + m.seconds.toLocaleString("fr-FR") + " s" : ""}${m.eur ? " · " + eur(m.eur) : ""}` : "";
+  d.innerHTML = `${user ? '<span class="av" style="font-size:9px">TOI</span>' : who}<div style="min-width:0"><div class="name">${user ? "Toi" : esc(ch.name)}<span class="meta">${meta}</span></div>${m.think ? `<details class="think"><summary>Réflexion</summary><div></div></details>` : ""}<div class="bubble"><div class="md"></div></div><div class="tools"></div></div>`;
+  if (m.think) d.querySelector(".think div").textContent = m.think;
+  d.querySelector(".md").innerHTML = user ? esc(m.content).replace(/\n/g, "<br>") : md(m.content);
+  const T = d.querySelector(".tools");
+  const tool = (icon, label, fn) => { const b = document.createElement("button"); b.innerHTML = ICON[icon] + label; b.onclick = fn; T.appendChild(b); };
+  tool("copy", "Copier", () => { navigator.clipboard.writeText(m.content); toast("Copié."); });
+  if (user) tool("edit", "Modifier", () => editFrom(idx));
+  if (!user && isLast && !m.greeting) tool("redo", "Régénérer", regenerate);
+  return d;
+}
+function renderThread() {
+  const T = $("thread"); T.innerHTML = "";
+  if (!C.messages.length) T.innerHTML = `<div class="waiting" style="animation:none;color:var(--dim)">Écris le premier message.</div>`;
+  C.messages.forEach((m, i) => T.appendChild(msgEl(m, i, i === C.messages.length - 1)));
+  scrollDown(true);
+}
+function scrollDown(force) {
+  const s = $("scroll");
+  if (force || s.scrollHeight - s.scrollTop - s.clientHeight < 160) s.scrollTop = s.scrollHeight;
+}
+
+/* ---------------- live answer ---------------- */
+function liveEl() {
+  let d = $("liveMsg");
+  if (!d) {
+    const ch = charOf(C.character);
+    d = document.createElement("div"); d.className = "msg bot"; d.id = "liveMsg";
+    d.innerHTML = `${avatar(ch)}<div style="min-width:0"><div class="name">${esc(ch.name)}<span class="meta"></span></div><details class="think" hidden><summary>Réflexion…</summary><div></div></details><div class="bubble"><div class="md"></div></div></div>`;
+    $("thread").querySelector(".waiting")?.remove();
+    $("thread").appendChild(d);
+  }
+  return d;
+}
+const ICON = {
+  send: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg>',
+  stop: '<svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/></svg>',
+  copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8"/></svg>',
+  edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="m13.5 6.5 4 4"/></svg>',
+  redo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/></svg>',
+};
+function sendState() {
+  const b = $("sendBtn");
+  if (live) { b.className = "send stop"; b.innerHTML = ICON.stop; b.title = "Arrêter la réponse"; return; }
+  const empty = !$("input").value.trim();
+  b.className = "send" + (empty ? " off" : ""); b.innerHTML = ICON.send; b.title = "Envoyer (Entrée)";
+}
+function setLive(on) { live = on; sendState(); }
+async function follow() {
+  clearTimeout(pollT);
+  if (!C) return;
+  const id = C.id;
+  let st = {};
+  try { st = (await api("/story/status?p=c_" + id)).project || {}; } catch {}
+  if (!C || C.id !== id) return;
+  if (st.state === "queued" || st.state === "running") {
+    setLive(true);
+    const d = liveEl(), body = d.querySelector(".md");
+    if (st.state === "queued") { body.innerHTML = `<div class="waiting">${st.queue_pos > 1 ? `En file d'attente · ${st.queue_pos - 1} tâche${st.queue_pos > 2 ? "s" : ""} avant (le studio finit un travail en cours)` : "En file d'attente…"}</div>`; }
+    else if (st.script) { body.innerHTML = md(st.script); body.lastElementChild ? body.lastElementChild.insertAdjacentHTML("beforeend", '<span class="caret"></span>') : body.insertAdjacentHTML("beforeend", '<span class="caret"></span>'); }
+    else if (st.think) { const t = d.querySelector(".think"); t.hidden = false; t.querySelector("div").textContent = st.think; body.innerHTML = `<div class="waiting">Réfléchit…</div>`; }
+    else body.innerHTML = `<div class="waiting">${esc(st.detail || st.phase || "Préparation…")}</div>`;
+    $("qinfo").textContent = st.state === "running" && st.watts ? `${st.watts} W` : "";
+    scrollDown();
+    pollT = setTimeout(follow, st.state === "queued" ? 1200 : 250);
+    return;
+  }
+  // finished: reload the conversation if an answer was being shown
+  if (live) {
+    setLive(false); $("qinfo").textContent = "";
+    if (st.error) toast(st.error, true);
+    C = await api("/story/chat/" + id); renderHead(); renderThread(); loadAll();
+  }
+}
+
+async function send() {
+  if (live) { await api("/story/stop", { p: "c_" + C.id }); toast("Réponse arrêtée."); return; }
+  const text = $("input").value.trim(); if (!text || !C) return;
+  $("input").value = ""; autosize();
+  try {
+    const r = await api(`/story/chat/${C.id}/send`, { text });
+    C = r.chat; renderHead(); renderThread(); setLive(true); liveEl(); follow(); loadAll();
+  } catch (e) { toast(e.message, true); $("input").value = text; }
+}
+async function regenerate() {
+  try { const r = await api(`/story/chat/${C.id}/send`, { regenerate: true }); C = r.chat; renderThread(); setLive(true); liveEl(); follow(); } catch (e) { toast(e.message, true); }
+}
+async function editFrom(idx) {
+  const text = C.messages[idx].content;
+  try { C = await api(`/story/chat/${C.id}/truncate`, { index: idx }); renderThread(); $("input").value = text; autosize(); $("input").focus(); } catch (e) { toast(e.message, true); }
+}
+function autosize() { const t = $("input"); t.style.height = "auto"; t.style.height = Math.min(240, t.scrollHeight) + "px"; sendState(); }
+$("input").addEventListener("input", autosize);
+$("input").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } });
+$("sendBtn").onclick = send;
+sendState();
+
+/* ---------------- character editor ---------------- */
+let EC = null, ecColor = COLORS[0];
+$("eColors").innerHTML = COLORS.map(c => `<i style="background:${c}" data-c="${c}"></i>`).join("");
+$("eColors").onclick = e => { const i = e.target.closest("i"); if (!i) return; ecColor = i.dataset.c; paintEditor(); };
+function paintEditor() {
+  $("eColors").querySelectorAll("i").forEach(i => i.classList.toggle("on", i.dataset.c === ecColor));
+  $("eAv").style.setProperty("--c", ecColor); $("eAv").textContent = initial($("eName").value);
+  $("eHead").textContent = $("eName").value.trim() || "Personnage";
+  $("eTempV").textContent = Number($("eTemp").value).toFixed(2).replace(".", ",") + (Number($("eTemp").value) > 1 ? " · audacieux" : Number($("eTemp").value) < .5 ? " · sage" : "");
+}
+function editChar(c) {
+  EC = c; ecColor = c ? c.color : COLORS[(CHARS.length) % COLORS.length];
+  $("eKicker").textContent = c ? "Modifier le personnage" : "Nouveau personnage";
+  $("eName").value = c ? c.name : ""; $("eTag").value = c ? c.tagline : ""; $("ePrompt").value = c ? c.prompt : ""; $("eGreet").value = c ? c.greeting : "";
+  $("eGroup").innerHTML = GROUPS.map(g => `<option>${g}</option>`).join(""); $("eGroup").value = c && GROUPS.includes(c.group) ? c.group : "Mes personnages";
+  $("eTemp").value = c && c.temperature != null ? c.temperature : 0.85; $("eDel").hidden = !c;
+  paintEditor(); $("editor").classList.add("on"); setTimeout(() => $("eName").focus(), 50);
+}
+["eName", "eTemp"].forEach(id => $(id).addEventListener("input", paintEditor));
+$("eCancel").onclick = () => $("editor").classList.remove("on");
+$("editor").addEventListener("click", e => { if (e.target === $("editor")) $("editor").classList.remove("on"); });
+$("eSave").onclick = async () => {
+  try {
+    await api("/story/chat/characters", { id: EC && EC.id, name: $("eName").value, tagline: $("eTag").value, color: ecColor, prompt: $("ePrompt").value, greeting: $("eGreet").value, group: $("eGroup").value, temperature: Number($("eTemp").value) });
+    $("editor").classList.remove("on"); toast("Personnage enregistré."); await loadAll(); if (C) renderHead();
+  } catch (e) { toast(e.message, true); }
+};
+$("eDel").onclick = async () => {
+  if (!EC || !await psConfirm("Supprimer ce personnage ?", "Ses conversations restent, avec l'Assistant à sa place.", "Supprimer", true)) return;
+  await api("/story/chat/characters/" + EC.id, undefined, "DELETE"); $("editor").classList.remove("on"); loadAll();
+};
+
+(async () => {
+  await loadAll();
+  const id = new URLSearchParams(location.search).get("c");
+  if (id) openChat(id);
+})();
+</script>
+</body>
+</html>

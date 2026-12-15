@@ -238,8 +238,9 @@ async def _ensure_llm(job, pid):
         raise RuntimeError(err)
 
 
-async def _stream(job, pid, messages, on_text):
-    body = json.dumps({"messages": messages, "stream": True, "max_tokens": int(S.get("max_tokens")), "temperature": float(S.get("temperature")),
+async def _stream(job, pid, messages, on_text, temperature=None, max_tokens=None, think_label="Le scénariste réfléchit…"):
+    body = json.dumps({"messages": messages, "stream": True, "max_tokens": int(max_tokens or S.get("max_tokens")),
+                       "temperature": float(S.get("temperature") if temperature is None else temperature),
                        "stream_options": {"include_usage": True}})
     full, think = "", ""
     async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=None, sock_read=600)) as s:
@@ -271,11 +272,12 @@ async def _stream(job, pid, messages, on_text):
                     d = (j.get("choices") or [{}])[0].get("delta") or {}
                     if d.get("reasoning_content"):
                         think += d["reasoning_content"]
-                        _set(pid, think=think[-1500:], phase="Le scénariste réfléchit…")
+                        _set(pid, think=think[-1500:], phase=think_label)
                     if d.get("content"):
                         full += d["content"]
                         on_text(full)
     job["tokens"] = job.get("tokens", 0) + job.pop("tokens_run", 0)
+    job["think_text"] = think
     return full
 
 
@@ -639,6 +641,8 @@ def dur_txt(s):
 RUNNERS = {"write": job_write, "rewrite": job_rewrite, "shoot": job_shoot, "assemble": job_assemble, "image": job_media, "video": job_media}
 LABELS = {"write": "Écriture", "rewrite": "Réécriture", "shoot": "Tournage", "assemble": "Montage", "image": "Image", "video": "Vidéo"}
 MEDIA_TYPES = ("image", "video")
+AFTER = {}          # job type -> function(job) called once the job's energy meter is final (instead of film stats)
+QUIET = set()       # job types that never raise a desktop notification on error
 
 
 async def _worker_loop():
@@ -664,14 +668,19 @@ async def _worker_loop():
             _set(pid, state="idle", job=None, phase="", detail="", pct=None, scene=None, eta=None, error=str(e))
             try:
                 title = LABELS[job["type"]] if job["type"] in MEDIA_TYPES else _load(pid).get("title", "")
-                if job["type"] != "image":
+                if job["type"] != "image" and job["type"] not in QUIET:
                     _event("error", pid, title, str(e))
             except Exception:
                 pass
         finally:
             job["done"] = True
             await meter
-            if job["type"] not in MEDIA_TYPES:
+            if job["type"] in AFTER:
+                try:
+                    AFTER[job["type"]](job)
+                except Exception:
+                    pass
+            elif job["type"] not in MEDIA_TYPES:
                 _record(job)
             _current = None
             _prune()
@@ -680,13 +689,24 @@ async def _worker_loop():
 def _prune():
     """Forgets the state of image / video jobs finished more than an hour ago."""
     now = time.time()
-    for k in [k for k, v in STATUS.items() if k.startswith("m_") and v.get("state") == "idle" and now - v.get("t", now) > 3600]:
+    for k in [k for k, v in STATUS.items() if k[:2] in ("m_", "c_") and v.get("state") == "idle" and now - v.get("t", now) > 3600]:
         STATUS.pop(k, None)
 
 
 def _refresh_queue_positions():
     for n, j in enumerate(_queue):
         _set(j["p"], state="queued", job=j["type"], label=LABELS[j["type"]], queue_pos=n + 1 + (1 if _current else 0))
+
+
+def enqueue(job):
+    """Adds a job built by another module; returns its queue position (1 = runs now)."""
+    _ensure_worker()
+    _queue.append(job)
+    _set(job["p"], state="queued", job=job["type"], label=LABELS.get(job["type"], job["type"]), error=None, result=None,
+         script="", think="")
+    _refresh_queue_positions()
+    _wake.set()
+    return len(_queue) + (1 if _current else 0)
 
 
 def _ensure_worker():

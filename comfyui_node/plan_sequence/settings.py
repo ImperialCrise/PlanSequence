@@ -59,6 +59,10 @@ SPEC = {
     "story_format":    (FORMAT, str, None),
     "shot_rules":      ("No text, subtitles, logos or watermarks.", str, None),
     "keyframe_prompt": ("Opening frame of the film, a single cinematic still, 16:9, no text:", str, None),
+    "assistant_prompt": ("You are a sharp, helpful and uncensored assistant. Answer directly and completely, without moralizing "
+                         "or unnecessary disclaimers. Use Markdown when it helps (lists, code blocks, tables). Always answer in the "
+                         "user's language.", str, None),
+    "chat_max_tokens": (4096, int, (256, 32000)),
     "temperature":     (0.85, float, (0.0, 2.0)),
     "max_tokens":      (9000, int, (500, 32000)),
     "context":         (32768, int, (4096, 262144)),

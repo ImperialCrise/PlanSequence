@@ -47,7 +47,7 @@
 <body>
 <header class="topbar">
   <a class="mark" href="story.html#/"><span class="glyph"><img src="logo.svg" alt="" width="26" height="26" style="display:block"></span><span class="name">Plan-Séquence</span><span class="tag">Studio de cinéma</span></a>
-  <nav class="tabs-nav"><a href="story.html#/" data-nav="home">Accueil</a><a href="story.html#/films" data-nav="films">Films</a><a href="video.html" data-nav="video">Vidéo</a><a href="index.html" data-nav="images">Images</a></nav>
+  <nav class="tabs-nav"><a href="story.html#/" data-nav="home">Accueil</a><a href="story.html#/films" data-nav="films">Films</a><a href="video.html" data-nav="video">Vidéo</a><a href="index.html" data-nav="images">Images</a><a href="text.html" data-nav="text">Texte</a></nav>
   <span class="spacer"></span>
   <button class="btn ghost" data-quit title="Tout éteindre et libérer la carte graphique">Quitter</button>
 </header>
@@ -63,6 +63,7 @@
     <nav class="toc" id="toc">
       <a href="#writer">Scénariste</a>
       <a href="#shots">Plans &amp; image</a>
+      <a href="#chat">Conversations</a>
       <a href="#llm">Modèle de texte</a>
       <a href="#power">Électricité</a>
       <a href="#paths">Chemins</a>
@@ -101,6 +102,18 @@
         <div class="f" data-k="keyframe_prompt">
           <div class="top"><span class="label">Image d'ouverture <i>placé avant la description du premier plan</i></span><button class="reset" hidden>Par défaut</button></div>
           <textarea class="short"></textarea>
+        </div>
+      </section>
+
+      <section class="grp" id="chat">
+        <h3>Conversations</h3>
+        <p class="sub">L'onglet Texte. L'Assistant utilise ce prompt ; chaque personnage a le sien, modifiable depuis sa carte. La règle fixe (adultes et fictifs) est toujours ajoutée.</p>
+        <div class="f" data-k="assistant_prompt">
+          <div class="top"><span class="label">Prompt de l'Assistant <i>en anglais de préférence</i></span><button class="reset" hidden>Par défaut</button></div>
+          <textarea class="short"></textarea>
+        </div>
+        <div class="grid">
+          <div class="f" data-k="chat_max_tokens"><div class="top"><span class="label">Longueur max d'une réponse</span><button class="reset" hidden>Défaut</button></div><div class="unit"><input type="number" step="256" min="256" max="32000"><span>tokens</span></div></div>
         </div>
       </section>
 
