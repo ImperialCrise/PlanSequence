@@ -85,7 +85,7 @@
   <div class="in">
     <textarea id="prompt" placeholder="Décris l'image que tu veux (de préférence en anglais)…"></textarea>
     <div class="row">
-      <label>Image à modifier (optionnel)
+      <label>Image à modifier (optionnel · ou Ctrl+V, ou glisse-la ici)
         <span class="pick">
           <input type="file" id="file" accept="image/*">
           <button type="button" id="clear" class="ghost" hidden>Retirer</button>
@@ -159,6 +159,27 @@ function clearRef() {
   $("sizeLabel").hidden = false;
 }
 $("clear").addEventListener("click", () => { clearRef(); say(""); });
+
+// Ctrl+V of an image (screenshot, copied picture) or a dropped image file = same as choosing it in "Image à modifier"
+function useImageFile(f) {
+  if (!f || !/^image\//.test(f.type)) return false;
+  const ext = (f.type.split("/")[1] || "png").replace("jpeg", "jpg");
+  const named = f.name && f.name !== "image.png" ? f : new File([f], `colle_${Date.now()}.${ext}`, { type: f.type });
+  const dt = new DataTransfer(); dt.items.add(named); $("file").files = dt.files;
+  $("file").dispatchEvent(new Event("change"));
+  $("prompt").focus();
+  return true;
+}
+document.addEventListener("paste", e => {
+  const items = [...(e.clipboardData?.items || [])];
+  const img = items.find(i => i.kind === "file" && i.type.startsWith("image/"));
+  if (img && useImageFile(img.getAsFile())) e.preventDefault();   // plain text still pastes normally
+});
+document.addEventListener("dragover", e => { if ([...(e.dataTransfer?.items || [])].some(i => i.kind === "file")) e.preventDefault(); });
+document.addEventListener("drop", e => {
+  const f = [...(e.dataTransfer?.files || [])].find(x => x.type.startsWith("image/"));
+  if (f) { e.preventDefault(); useImageFile(f); }
+});
 
 async function uploadRef() {
   if (ref.uploaded) return ref.uploaded;
