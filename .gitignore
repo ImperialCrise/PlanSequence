@@ -1,0 +1,4 @@
+comfyui_node/plan_sequence/config.json
+__pycache__/
+*.pyc
+*.log

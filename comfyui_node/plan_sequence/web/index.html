@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Plan-Séquence · Images</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="atelier.css">
+<style>
+  main { max-width: 1240px; margin: 0 auto; padding: 22px 26px 60px; }
+  main > .panel { padding: 0; }
+  main > .panel .in { padding: 16px; }
+  textarea { min-height: 120px; }
+  .row { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; margin-top: 16px; }
+  label { display: flex; flex-direction: column; gap: 8px; font: 500 10.5px/1.2 var(--ui); letter-spacing: .2em; text-transform: uppercase; color: var(--muted); }
+  select { width: auto; min-width: 190px; height: 36px; padding: 0 10px; font: 13px var(--body); letter-spacing: 0; text-transform: none; }
+  button { all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; height: 40px; padding: 0 24px; margin-left: auto; border-radius: var(--r); background: var(--amber); color: #120d05; font: 500 12.5px/1 var(--ui); letter-spacing: .14em; text-transform: uppercase; transition: background .15s; }
+  button:hover { background: var(--amber-2); }
+  button:disabled { opacity: .4; cursor: default; }
+  button.ghost { background: transparent; color: var(--text); border: 1px solid var(--line-2); height: 32px; padding: 0 12px; margin-left: 0; font-size: 11px; }
+  button.ghost:hover { border-color: var(--muted); background: var(--s2); }
+  #status { margin-top: 14px; color: var(--muted); min-height: 1.5em; font-size: 13px; }
+  #status.err { color: var(--err); }
+  .hint { font: 11.5px var(--mono); color: var(--dim); margin-top: 6px; }
+  .pick { display: flex; gap: 8px; align-items: center; }
+  input[type=file] { color: var(--muted); font: 12.5px var(--body); letter-spacing: 0; text-transform: none; max-width: 240px; }
+  input[type=file]::file-selector-button { background: transparent; color: var(--text); border: 1px solid var(--line-2); border-radius: var(--r); padding: 7px 12px; margin-right: 10px; font: 500 11px var(--ui); letter-spacing: .1em; text-transform: uppercase; cursor: pointer; }
+  #thumb { height: 64px; width: auto; border: 1px solid var(--line); }
+  .lib-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; flex-wrap: wrap; padding: 40px 0 20px; border-bottom: 1px solid var(--line); margin: 26px 0 22px; }
+  .lib-head h2 { font: italic 400 clamp(32px, 3.6vw, 48px)/1 var(--serif); margin: 12px 0 0; letter-spacing: -.02em; }
+  .eyebrow { font: 500 11px/1 var(--ui); letter-spacing: .32em; text-transform: uppercase; color: var(--amber); }
+  .statline { display: flex; gap: 22px; flex-wrap: wrap; font: 12px/1.3 var(--mono); color: var(--muted); }
+  .statline b { color: var(--text); font-weight: 500; }
+  #gallery { columns: 4 260px; column-gap: 14px; }
+  #gallery .empty { color: var(--dim); font-size: 13px; }
+  .card { break-inside: avoid; margin-bottom: 14px; cursor: pointer; border: 1px solid var(--line); background: var(--s1); transition: border-color .15s; animation: rise .35s ease both; }
+  .card { position: relative; }
+  .card:hover { border-color: var(--amber); }
+  .card .del { position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; display: grid; place-items: center; background: rgba(8,7,6,.8); border: 1px solid var(--line-2); color: var(--muted); font-size: 12px; opacity: 0; transition: opacity .15s; }
+  .card:hover .del { opacity: 1; } .card .del:hover { color: var(--err); border-color: var(--err); }
+  .card img { display: block; width: 100%; height: auto; background: #0e0d0b; }
+  .card .cm { padding: 10px 12px 12px; }
+  .card .cp { font-size: 12.5px; color: var(--text); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .card .cs { margin-top: 8px; display: flex; justify-content: space-between; gap: 8px; font: 11px/1.3 var(--mono); color: var(--dim); }
+  .card .tagx { color: var(--amber); }
+  .card.pending { display: grid; place-items: center; aspect-ratio: 1; color: var(--muted); font: 12px var(--mono); border-style: dashed; }
+  .card.pending::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--amber); margin-right: 10px; animation: led 1s steps(2) infinite; display: inline-block; }
+  @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+  .lb { position: fixed; inset: 0; z-index: 60; background: rgba(5,4,3,.94); display: none; grid-template-columns: minmax(0, 1fr) 360px; }
+  .lb.on { display: grid; }
+  .lb .pic { display: grid; place-items: center; padding: 30px; min-height: 0; }
+  .lb .pic img { max-width: 100%; max-height: calc(100vh - 60px); object-fit: contain; }
+  .lb aside { border-left: 1px solid var(--line); background: var(--s1); padding: 22px; overflow: auto; display: flex; flex-direction: column; gap: 16px; }
+  .lb .pr { font-size: 13px; color: var(--text); white-space: pre-wrap; max-height: 40vh; overflow: auto; }
+  .lb dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0; font: 12px/1.4 var(--mono); }
+  .lb dt { color: var(--dim); } .lb dd { margin: 0; color: var(--text); }
+  .lb .acts { display: flex; flex-direction: column; gap: 8px; }
+  .lb .acts button, .lb .acts a { margin-left: 0; width: 100%; }
+  .lb .x { position: absolute; top: 14px; left: 18px; }
+  @media (max-width: 900px) { .lb { grid-template-columns: 1fr; } .lb aside { border-left: 0; border-top: 1px solid var(--line); } }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="mark" href="story.html#/"><span class="glyph"><img src="logo.svg" alt="" width="26" height="26" style="display:block"></span><span class="name">Plan-Séquence</span><span class="tag">Studio de cinéma</span></a>
+  <nav class="tabs-nav"><a href="story.html#/" data-nav="home">Accueil</a><a href="story.html#/films" data-nav="films">Films</a><a href="video.html" data-nav="video">Vidéo</a><a href="index.html" data-nav="images" class="on">Images</a></nav>
+  <span class="spacer"></span>
+  <span class="meter" style="text-transform:none;letter-spacing:.02em">Qwen-Image 2.1 · création et retouche</span>
+  <button class="ghost" data-quit title="Tout éteindre" style="margin-left:0">Quitter</button>
+</header>
+<main>
+  <div class="panel">
+  <div class="panel-h"><span>Image</span><span>Prompt</span></div>
+  <div class="in">
+    <textarea id="prompt" placeholder="Décris l'image que tu veux (de préférence en anglais)…"></textarea>
+    <div class="row">
+      <label>Image à modifier (optionnel)
+        <span class="pick">
+          <input type="file" id="file" accept="image/*">
+          <button type="button" id="clear" class="ghost" hidden>Retirer</button>
+        </span>
+      </label>
+      <img id="thumb" alt="" hidden>
+      <label id="sizeLabel">Format
+        <select id="size">
+          <option value="1024x1024">Carré · 1024 × 1024</option>
+          <option value="768x1152">Portrait · 768 × 1152</option>
+          <option value="1152x768">Paysage · 1152 × 768</option>
+          <option value="1344x768">Large · 1344 × 768</option>
+        </select>
+      </label>
+      <label>Nombre d'images
+        <select id="count">
+          <option>1</option><option>2</option><option>4</option>
+        </select>
+      </label>
+      <button id="go">Générer</button>
+    </div>
+    <div id="status"></div>
+    <div class="hint">Ctrl + Entrée pour générer. Chaque image est rangée dans la bibliothèque ci-dessous avec son temps de calcul et son coût.</div>
+  </div>
+  </div>
+  <div class="lib-head"><div><div class="eyebrow">Bibliothèque</div><h2>Tes images</h2></div><div class="statline" id="totals"></div></div>
+  <div id="gallery"></div>
+</main>
+<div class="lb" id="lb">
+  <div class="pic"><img id="lbImg" alt=""></div>
+  <aside>
+    <button class="ghost x" id="lbClose">← Fermer</button>
+    <div style="height:26px"></div>
+    <div class="eyebrow" id="lbKind">Image</div>
+    <div class="pr" id="lbPrompt"></div>
+    <dl id="lbMeta"></dl>
+    <div class="acts">
+      <button id="lbEdit">Retoucher cette image</button>
+      <button class="ghost" id="lbReuse">Réutiliser le prompt</button>
+      <a class="ghost" id="lbDl" download style="all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;height:32px;border:1px solid var(--line-2);font:500 11px var(--ui);letter-spacing:.14em;text-transform:uppercase">Télécharger</a>
+      <button class="ghost" id="lbDel" style="color:var(--err)">Supprimer l'image</button>
+    </div>
+  </aside>
+</div>
+<script src="atelier.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const statusEl = $("status");
+const say = (t, err) => { statusEl.textContent = t; statusEl.className = err ? "err" : ""; };
+
+// Reference image for editing: chosen file, its uploaded name on the server and its size.
+let ref = null;   // {file, w, h, uploaded}
+
+$("file").addEventListener("change", () => {
+  const f = $("file").files[0];
+  if (!f) return clearRef();
+  const url = URL.createObjectURL(f);
+  const probe = new Image();
+  probe.onload = () => {
+    ref = {file: f, w: probe.naturalWidth, h: probe.naturalHeight, uploaded: null};
+    $("thumb").src = url; $("thumb").hidden = false; $("clear").hidden = false;
+    $("sizeLabel").hidden = true;
+    say("Image chargée : décris dans le prompt ce qu'il faut changer.");
+  };
+  probe.onerror = () => { clearRef(); say("Ce fichier n'est pas une image lisible.", true); };
+  probe.src = url;
+});
+function clearRef() {
+  ref = null; $("file").value = "";
+  $("thumb").hidden = true; $("thumb").removeAttribute("src"); $("clear").hidden = true;
+  $("sizeLabel").hidden = false;
+}
+$("clear").addEventListener("click", () => { clearRef(); say(""); });
+
+async function uploadRef() {
+  if (ref.uploaded) return ref.uploaded;
+  const fd = new FormData();
+  fd.append("image", ref.file, ref.file.name);
+  fd.append("overwrite", "true");
+  const r = await fetch("/upload/image", {method:"POST", body: fd});
+  if (!r.ok) throw new Error("envoi de l'image refusé (" + r.status + ")");
+  const j = await r.json();
+  ref.uploaded = j.subfolder ? j.subfolder + "/" + j.name : j.name;
+  return ref.uploaded;
+}
+
+// Output size for an edit: about one megapixel with the reference's aspect ratio, multiples of 32
+// (same formula as chatrlabs' edit workflow).
+function editSize(w, h) {
+  const ar = Math.min(4, Math.max(0.25, w / h));
+  const r32 = v => Math.max(256, 32 * Math.round(v / 32));
+  return [r32(Math.sqrt(1048576 * ar)), r32(Math.sqrt(1048576 / ar))];
+}
+
+function graph(prompt, w, h, seed, refName) {
+  const edit = !!refName;
+  const g = {
+    "3":  {class_type:"CLIPLoader", inputs:{clip_name:"qwen3vl_8b_int8_convrot.safetensors", type:"qwen_image", device:"default"}},
+    "4":  {class_type:"VAELoader", inputs:{vae_name:"qwen_image_2.1_vae_bf16.safetensors"}},
+    "5":  {class_type:"TextEncodeQwenImage21", inputs:{clip:["3",0], prompt, negative_prompt:"", resolution:1024}},
+    "9":  {class_type:"EmptyLatentImage", inputs:{width:w, height:h, batch_size:1}},
+    "10": {class_type:"UNETLoader", inputs:{unet_name:"qwen-image-2.1-uncensored-omni-FP8-comfy.safetensors", weight_dtype:"default"}},
+    "11": edit
+      ? {class_type:"LoraLoaderModelOnly", inputs:{model:["10",0], lora_name:"chatrlabs-omni-turbo-8step-fp32.safetensors", strength_model:1}}
+      : {class_type:"LoraLoaderBypassModelOnly", inputs:{model:["10",0], lora_name:"chatrlabs-omni-turbo-8step-fp32.safetensors", strength_model:1}},
+    "12": {class_type:"QwenImage21Cache", inputs:{model:["11",0], device:"auto", dtype:"default"}},
+    "13": {class_type:"ModelSamplingFlux", inputs:{model:["12",0], max_shift:0.6935483870967742, base_shift:0.5, width:w, height:h}},
+    "14": {class_type:"KSampler", inputs:{model:["13",0], positive:["5",0], negative:["5",1], latent_image:["9",0],
+                                          seed, steps:8, cfg:1, sampler_name:"euler", scheduler:"simple", denoise:1}},
+    "15": {class_type:"VAEDecode", inputs:{samples:["14",0], vae:["4",0]}},
+    "16": {class_type:"SaveImage", inputs:{images:["15",0], filename_prefix: edit ? "plan_sequence/edit" : "plan_sequence/img"}}
+  };
+  if (edit) {
+    // The reference goes into the text encoder (edit mode), as in chatrlabs' edit workflow.
+    g["1"] = {class_type:"LoadImage", inputs:{image: refName}};
+    g["2"] = {class_type:"JoinImageWithAlpha", inputs:{image:["1",0], alpha:["1",1]}};
+    g["5"].inputs["images.image_1"] = ["2",0];
+    g["5"].inputs.vae = ["4",0];
+  }
+  return g;
+}
+
+async function runOne(prompt, w, h, refName) {
+  const seed = Math.floor(Math.random() * 2 ** 48);
+  const r = await fetch("/prompt", {method:"POST", headers:{"Content-Type":"application/json"},
+                                    body: JSON.stringify({prompt: graph(prompt, w, h, seed, refName)})});
+  const j = await r.json();
+  if (!r.ok || j.error) throw new Error((j.error && j.error.message) || "ComfyUI a refusé la demande");
+  const id = j.prompt_id;
+  for (;;) {
+    await new Promise(res => setTimeout(res, 1000));
+    const hist = await (await fetch("/history/" + id)).json();
+    const item = hist[id];
+    if (!item) continue;
+    if (item.status && item.status.status_str === "error") {
+      const m = (item.status.messages || []).find(x => x[0] === "execution_error");
+      throw new Error(m ? m[1].exception_message : "erreur pendant la génération");
+    }
+    const out = item.outputs && item.outputs["16"];
+    if (out && out.images) return out.images;
+  }
+}
+
+const urlOf = i => `/view?filename=${encodeURIComponent(i.filename)}&subfolder=${encodeURIComponent(i.subfolder || "")}&type=${i.type || "output"}`;
+const eur = v => (v || 0).toLocaleString("fr-FR", { style: "currency", currency: "EUR", maximumFractionDigits: 4 });
+const dur = s => { s = Math.round(s || 0); return s >= 60 ? `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")}` : `${s} s`; };
+let LIB = [];
+
+async function loadLibrary() {
+  try {
+    const j = await (await fetch("/story/media/image")).json();
+    LIB = j.items; const t = j.total;
+    $("totals").innerHTML = `<span><b>${t.count}</b> image${t.count > 1 ? "s" : ""}</span><span><b>${(t.wh / 1000).toLocaleString("fr-FR", { maximumFractionDigits: 3 })}</b> kWh</span><span>≈ <b>${eur(t.eur)}</b></span><span><b>${dur(t.seconds)}</b> de calcul</span>`;
+    renderGallery();
+    if (q0) { const it = LIB.find(x => x.filename === q0); if (it) openLb(it); }
+  } catch {}
+}
+function renderGallery() {
+  const g = $("gallery"); g.querySelectorAll(".card:not(.pending), .empty").forEach(x => x.remove());
+  if (!LIB.length && !g.querySelector(".pending")) { g.innerHTML = '<div class="empty">Tes images apparaîtront ici, avec le temps de calcul et le coût en électricité de chacune.</div>'; return; }
+  LIB.forEach((it, k) => {
+    const c = document.createElement("div"); c.className = "card"; c.style.animationDelay = Math.min(k * 25, 300) + "ms";
+    c.innerHTML = `<img alt="" loading="lazy"><div class="cm"><div class="cp"></div><div class="cs"><span class="tagx"></span><span></span></div></div>`;
+    c.querySelector("img").src = urlOf(it);
+    c.querySelector(".cp").textContent = it.prompt || "";
+    c.querySelector(".tagx").textContent = (it.edit ? "Retouche · " : "") + (it.w ? `${it.w}×${it.h}` : "");
+    c.querySelector(".cs span:last-child").textContent = `${dur(it.seconds)} · ${eur(it.eur)}`;
+    c.onclick = () => openLb(it);
+    const del = document.createElement("span"); del.className = "del"; del.title = "Supprimer"; del.textContent = "✕";
+    del.onclick = e => { e.stopPropagation(); delImage(it); };
+    c.appendChild(del);
+    g.appendChild(c);
+  });
+}
+function pending(on) {
+  const g = $("gallery"); let p = g.querySelector(".pending");
+  if (on && !p) { g.querySelector(".empty")?.remove(); p = document.createElement("div"); p.className = "card pending"; p.textContent = "En cours…"; g.prepend(p); }
+  if (!on && p) p.remove();
+}
+
+async function delImage(it) {
+  if (!await psConfirm("Supprimer cette image ?", "Elle est retirée de la bibliothèque et son fichier part à la Corbeille.", "Supprimer", true)) return false;
+  await fetch("/story/media/image/delete", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ filename: it.filename, subfolder: it.subfolder }) });
+  await loadLibrary(); return true;
+}
+const q0 = new URLSearchParams(location.search).get("open");
+
+let CUR = null;
+function openLb(it) {
+  CUR = it;
+  $("lbImg").src = urlOf(it);
+  $("lbKind").textContent = it.edit ? "Retouche" : "Image";
+  $("lbPrompt").textContent = it.prompt || "";
+  const d = new Date(it.t * 1000);
+  $("lbMeta").innerHTML = "";
+  [["Date", d.toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short" })], ["Taille", it.w ? `${it.w} × ${it.h}` : "—"],
+   ["Calcul", dur(it.seconds)], ["Énergie", `${(it.wh || 0).toLocaleString("fr-FR", { maximumFractionDigits: 2 })} Wh`],
+   ["dont carte", `${(it.gpu_wh || 0).toLocaleString("fr-FR", { maximumFractionDigits: 2 })} Wh`], ["Coût", eur(it.eur)], ["Fichier", it.filename]]
+    .forEach(([k, v]) => { const dt = document.createElement("dt"), dd = document.createElement("dd"); dt.textContent = k; dd.textContent = v; $("lbMeta").append(dt, dd); });
+  $("lbDl").href = urlOf(it); $("lbDl").setAttribute("download", it.filename);
+  $("lb").classList.add("on");
+}
+const closeLb = () => { $("lb").classList.remove("on"); CUR = null; };
+$("lbClose").onclick = closeLb;
+$("lb").addEventListener("click", e => { if (e.target.classList.contains("pic")) closeLb(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && CUR) closeLb(); });
+$("lbReuse").onclick = () => { $("prompt").value = CUR.prompt || ""; closeLb(); window.scrollTo({ top: 0, behavior: "smooth" }); $("prompt").focus(); };
+$("lbEdit").onclick = async () => {
+  const it = CUR; closeLb();
+  const blob = await (await fetch(urlOf(it))).blob();
+  const f = new File([blob], it.filename, { type: blob.type || "image/png" });
+  const dt = new DataTransfer(); dt.items.add(f); $("file").files = dt.files;
+  $("file").dispatchEvent(new Event("change"));
+  $("prompt").value = ""; window.scrollTo({ top: 0, behavior: "smooth" }); $("prompt").focus();
+};
+$("lbDel").onclick = async () => {
+  if (await delImage(CUR)) closeLb();
+};
+
+async function generate() {
+  const prompt = $("prompt").value.trim();
+  if (!prompt) { say("Écris d'abord un prompt.", true); return; }
+  const [w, h] = ref ? editSize(ref.w, ref.h) : $("size").value.split("x").map(Number);
+  const n = Number($("count").value);
+  $("go").disabled = true;
+  try {
+    const refName = ref ? (say("Envoi de l'image…"), await uploadRef()) : null;
+    for (let i = 1; i <= n; i++) {
+      const what = refName ? "Modification" : "Génération";
+      say(n > 1 ? `${what} ${i} / ${n}…` : `${what} en cours… (la première prend plus de temps : chargement du modèle)`);
+      const t0 = performance.now();
+      pending(true);
+      const imgs = await runOne(prompt, w, h, refName);
+      const secs = (performance.now() - t0) / 1000;
+      const rec = await (await fetch("/story/media/image/record", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ files: imgs, prompt, w, h, edit: !!refName, seconds: secs }) })).json().catch(() => ({}));
+      pending(false);
+      await loadLibrary();
+      say(`Terminé en ${secs.toFixed(1)} s${rec.eur !== undefined ? ` · ${(rec.wh || 0).toFixed(2).replace(".", ",")} Wh · ${eur(rec.eur)}` : ""}.`);
+    }
+  } catch (e) {
+    pending(false);
+    say("Erreur : " + e.message, true);
+  } finally {
+    $("go").disabled = false;
+  }
+}
+
+$("go").addEventListener("click", generate);
+$("prompt").addEventListener("keydown", e => { if (e.key === "Enter" && e.ctrlKey) generate(); });
+loadLibrary();
+</script>
+</body>
+</html>

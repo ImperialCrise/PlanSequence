@@ -1,0 +1,739 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Plan-Séquence</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="atelier.css">
+<style>
+  .view { display: none; } .view.on { display: block; }
+  .page { max-width: 1480px; margin: 0 auto; padding: 0 26px 50px; }
+  .eyebrow { font: 500 11px/1 var(--ui); letter-spacing: .32em; text-transform: uppercase; color: var(--amber); display: flex; align-items: center; gap: 14px; }
+  .eyebrow::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+  .back { all: unset; cursor: pointer; font: 500 11px/1 var(--ui); letter-spacing: .2em; text-transform: uppercase; color: var(--muted); }
+  .back:hover { color: var(--text); }
+  .statline { display: flex; gap: 22px; flex-wrap: wrap; font: 12px/1.3 var(--mono); color: var(--muted); }
+  .statline b { color: var(--text); font-weight: 500; }
+  .statline .live { color: var(--amber); }
+
+  /* ---------- library ---------- */
+  .lib-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; padding: 46px 0 26px; border-bottom: 1px solid var(--line); margin-bottom: 26px; flex-wrap: wrap; }
+  .lib-head h2 { font: italic 400 clamp(36px, 4.4vw, 58px)/1 var(--serif); margin: 14px 0 0; letter-spacing: -.02em; }
+  .shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 22px; }
+  .poster { cursor: pointer; position: relative; animation: rise .35s ease both; }
+  .poster .art { aspect-ratio: 2/3; background: #0e0d0b; border: 1px solid var(--line); position: relative; overflow: hidden; transition: border-color .2s; }
+  .poster:hover .art { border-color: var(--line-2); }
+  .poster .art img { width: 100%; height: 100%; object-fit: cover; display: block; filter: saturate(.9) contrast(1.05); transition: transform .5s ease; }
+  .poster:hover .art img { transform: scale(1.03); }
+  .poster .art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,0) 45%, rgba(8,7,6,.92) 100%); }
+  .poster .cap { position: absolute; left: 0; right: 0; bottom: 0; z-index: 1; padding: 18px; }
+  .poster .cap .g { font: 500 10px/1 var(--ui); letter-spacing: .26em; text-transform: uppercase; color: var(--amber); }
+  .poster .cap .t { font: italic 400 24px/1.12 var(--serif); margin-top: 8px; }
+  .poster .badge { position: absolute; top: 12px; left: 12px; z-index: 1; display: inline-flex; align-items: center; gap: 7px; padding: 6px 9px; background: rgba(8,7,6,.82); border: 1px solid var(--line-2); font: 500 9.5px/1 var(--ui); letter-spacing: .2em; text-transform: uppercase; color: var(--text); }
+  .poster .badge.ready { border-color: var(--amber); color: var(--amber); }
+  .poster .meta { display: flex; justify-content: space-between; gap: 10px; margin-top: 10px; font: 11.5px/1.3 var(--mono); color: var(--dim); }
+  .poster .noart { position: absolute; inset: 0; display: grid; place-items: center; }
+  .poster .noart img { width: 64px; height: 64px; opacity: .35; filter: none; }
+  .poster.new .art { border: 1px dashed var(--line-2); display: grid; place-items: center; background: transparent; }
+  .poster.new .art::after { display: none; }
+  .poster.new:hover .art { border-color: var(--amber); }
+  .poster.new .plus { text-align: center; }
+  .poster.new .plus span { display: block; font: 300 64px/1 var(--serif); color: var(--amber); }
+  .poster.new .plus b { display: block; margin-top: 14px; font: italic 400 24px/1.2 var(--serif); font-weight: 400; }
+  .poster.new .plus i { display: block; margin-top: 6px; color: var(--muted); font-size: 12.5px; font-style: normal; }
+  @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+
+  .poster .del, .tile .del { position: absolute; top: 10px; right: 10px; z-index: 2; width: 28px; height: 28px; display: grid; place-items: center; background: rgba(8,7,6,.82); border: 1px solid var(--line-2); color: var(--muted); font-size: 12px; opacity: 0; transition: opacity .15s; cursor: pointer; }
+  .poster:hover .del, .tile:hover .del { opacity: 1; } .poster .del:hover, .tile .del:hover { color: var(--err); border-color: var(--err); }
+
+  /* ---------- home ---------- */
+  .hero { position: relative; margin: 0 -26px; min-height: 440px; display: flex; align-items: flex-end; overflow: hidden; border-bottom: 1px solid var(--line); }
+  .hero .bg { position: absolute; inset: 0; background-size: cover; background-position: center 30%; filter: saturate(.85); transform: scale(1.04); }
+  .hero::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(11,10,9,.97) 0%, rgba(11,10,9,.78) 38%, rgba(11,10,9,.15) 75%), linear-gradient(0deg, var(--bg) 0%, rgba(11,10,9,0) 45%); }
+  .hero .in { position: relative; z-index: 1; padding: 60px 52px 46px; max-width: 720px; }
+  .hero h2 { font: italic 400 clamp(40px, 5vw, 68px)/1.02 var(--serif); margin: 16px 0 14px; letter-spacing: -.02em; }
+  .hero p { color: #cfc7ba; margin: 0 0 24px; font-size: 15px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .hero .acts { display: flex; gap: 10px; flex-wrap: wrap; }
+  .hero .statline { margin-top: 22px; }
+  .row { margin-top: 34px; }
+  .row-h { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
+  .row-h h3 { margin: 0; font: italic 400 26px/1 var(--serif); }
+  .row-h h3 small { font: 11px var(--mono); color: var(--dim); font-style: normal; margin-left: 14px; letter-spacing: 0; }
+  .row-h a { font: 500 10.5px/1 var(--ui); letter-spacing: .2em; text-transform: uppercase; color: var(--muted); text-decoration: none; }
+  .row-h a:hover { color: var(--amber); }
+  .strip { display: flex; gap: 14px; overflow-x: auto; padding-bottom: 10px; scroll-snap-type: x proximity; }
+  .strip::-webkit-scrollbar { height: 6px; } .strip::-webkit-scrollbar-thumb { background: var(--line-2); }
+  .strip .poster { flex: 0 0 190px; scroll-snap-align: start; }
+  .strip .poster .cap .t { font-size: 19px; }
+  .tile { flex: 0 0 300px; position: relative; aspect-ratio: 16/9; background: #0e0d0b; border: 1px solid var(--line); cursor: pointer; overflow: hidden; scroll-snap-align: start; transition: border-color .15s, transform .2s; animation: rise .35s ease both; }
+  .tile.sq { flex-basis: 200px; aspect-ratio: 1; }
+  .tile:hover { border-color: var(--amber); transform: translateY(-2px); }
+  .tile video, .tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .tile .cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 22px 10px 8px; font-size: 12px; color: #ddd; background: linear-gradient(transparent, rgba(0,0,0,.88)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tile.add { display: grid; place-items: center; border-style: dashed; color: var(--muted); font: 500 10.5px/1 var(--ui); letter-spacing: .2em; text-transform: uppercase; background: transparent; }
+  .tile.add:hover { color: var(--amber); }
+  .row .none { color: var(--dim); font-size: 13px; padding: 10px 0; }
+
+  /* ---------- create ---------- */
+  #create .inner { max-width: 940px; margin: 0 auto; padding: 34px 0 60px; }
+  #create h2 { font: italic 400 clamp(40px, 5.6vw, 72px)/1.02 var(--serif); letter-spacing: -.02em; margin: 26px 0 16px; }
+  #create h2 em { font-style: normal; color: var(--amber); }
+  #create .lead { color: var(--muted); max-width: 640px; font-size: 15px; margin: 0 0 36px; }
+  #fTitle { font: italic 400 clamp(22px, 2.6vw, 32px)/1.2 var(--serif); padding: 16px 0; background: transparent; border: 0; border-bottom: 1px solid var(--line-2); border-radius: 0; }
+  #fTitle:focus { background: transparent; border-bottom-color: var(--amber); }
+  .form { display: grid; grid-template-columns: 1fr 1fr; gap: 28px 40px; margin-top: 34px; }
+  .form .full { grid-column: 1 / -1; }
+  @media (max-width: 760px) { .form { grid-template-columns: 1fr; } }
+  .create-go { display: flex; align-items: center; gap: 22px; margin-top: 40px; padding-top: 26px; border-top: 1px solid var(--line); flex-wrap: wrap; }
+  .hint { color: var(--dim); font-size: 12.5px; }
+
+  /* ---------- project ---------- */
+  .projbar { padding: 22px 0 0; }
+  .projbar .row1 { display: flex; align-items: center; gap: 16px; justify-content: space-between; flex-wrap: wrap; }
+  #pKicker { font: 500 10.5px/1 var(--ui); letter-spacing: .24em; text-transform: uppercase; color: var(--amber); margin-top: 22px; }
+  #pTitle { all: unset; display: block; width: 100%; font: italic 400 clamp(28px, 3.4vw, 46px)/1.1 var(--serif); letter-spacing: -.015em; margin-top: 10px; }
+  #pSynopsis { color: var(--muted); margin-top: 10px; max-width: 1000px; font-size: 14px; }
+  .saved { font: 11px/1 var(--mono); color: var(--dim); display: inline-flex; gap: 7px; align-items: center; }
+  .saved::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--ok); }
+  .saved.dirty::before { background: var(--amber); }
+
+  .steps { display: grid; grid-template-columns: repeat(4, 1fr); margin: 24px 0 0; border: 1px solid var(--line); }
+  .step { padding: 13px 16px; border-right: 1px solid var(--line); display: flex; gap: 12px; align-items: center; color: var(--dim); position: relative; }
+  .step:last-child { border-right: 0; }
+  .step .n { font: 500 11px/1 var(--mono); width: 24px; height: 24px; border: 1px solid currentColor; display: grid; place-items: center; flex: none; }
+  .step .l { font: 500 11px/1.2 var(--ui); letter-spacing: .16em; text-transform: uppercase; }
+  .step.done { color: var(--muted); } .step.done .n { background: var(--muted); color: var(--bg); border-color: var(--muted); }
+  .step.cur { color: var(--text); background: var(--s1); } .step.cur .n { border-color: var(--amber); color: var(--amber); }
+  .step.cur::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--amber); }
+  .step.cur.active .n { animation: led 1s steps(2) infinite; }
+  @media (max-width: 760px) { .step .l { display: none; } }
+  .guide { display: flex; align-items: center; gap: 16px; padding: 14px 16px; border: 1px solid var(--line); border-top: 0; background: var(--s1); margin-bottom: 18px; flex-wrap: wrap; }
+  .guide .txt { flex: 1; min-width: 260px; }
+  .guide .txt b { display: block; font-weight: 600; }
+  .guide .txt span { color: var(--muted); font-size: 13px; }
+  .guide .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+  .layout { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 18px; align-items: start; }
+  @media (max-width: 1150px) { .layout { grid-template-columns: 1fr; } .side { position: static !important; max-height: none !important; } }
+  .side { position: sticky; top: 76px; max-height: calc(100vh - 96px); display: flex; flex-direction: column; }
+  .side .panel-h { padding: 0; }
+  .ptabs { display: flex; height: 100%; }
+  .ptabs button { all: unset; cursor: pointer; padding: 0 14px; height: 100%; display: flex; align-items: center; border-bottom: 2px solid transparent; margin-bottom: -1px; color: var(--muted); font: 500 10.5px/1 var(--ui); letter-spacing: .2em; text-transform: uppercase; }
+  .ptabs button:hover { color: var(--text); } .ptabs button.on { color: var(--text); border-bottom-color: var(--amber); }
+  .pane { overflow: auto; flex: 1; min-height: 0; padding: 14px; }
+  .field { margin-bottom: 18px; } .field textarea { min-height: 110px; font-size: 13px; }
+  #script { white-space: pre-wrap; font: 12.5px/1.7 var(--mono); color: #cfc7ba; }
+  #script .think { color: var(--dim); display: block; margin-bottom: 14px; padding-bottom: 14px; border-bottom: 1px dashed var(--line); }
+  #script .caret { display: inline-block; width: 7px; height: 14px; background: var(--amber); vertical-align: -2px; animation: led 1s steps(2) infinite; }
+  textarea[readonly], input[readonly] { color: var(--muted); }
+
+  .main { min-width: 0; }
+  .screen { position: relative; aspect-ratio: 16/9; max-height: max(300px, calc(100vh - 380px)); width: 100%; background: #000; display: grid; place-items: center; overflow: hidden; }
+  .screen video, .screen img.still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+  .frame { position: absolute; inset: 18px; pointer-events: none; z-index: 2; opacity: .45;
+    background: linear-gradient(var(--text), var(--text)) top left / 18px 1.5px, linear-gradient(var(--text), var(--text)) top left / 1.5px 18px,
+      linear-gradient(var(--text), var(--text)) top right / 18px 1.5px, linear-gradient(var(--text), var(--text)) top right / 1.5px 18px,
+      linear-gradient(var(--text), var(--text)) bottom left / 18px 1.5px, linear-gradient(var(--text), var(--text)) bottom left / 1.5px 18px,
+      linear-gradient(var(--text), var(--text)) bottom right / 18px 1.5px, linear-gradient(var(--text), var(--text)) bottom right / 1.5px 18px;
+    background-repeat: no-repeat; }
+  .screen:has(video) .frame { display: none; }
+  .idle { position: relative; z-index: 1; text-align: center; color: var(--muted); padding: 20px; max-width: 520px; }
+  .idle b { display: block; font: italic 400 26px/1.2 var(--serif); color: var(--text); margin-bottom: 6px; }
+  .overlay { position: absolute; inset: 0; z-index: 4; display: none; place-items: center; background: rgba(8,7,6,.9); }
+  .overlay.on { display: grid; }
+  .ov { text-align: center; min-width: 320px; padding: 20px; }
+  .ov-rec { display: inline-flex; align-items: center; gap: 8px; font: 500 10.5px/1 var(--ui); letter-spacing: .28em; text-transform: uppercase; color: var(--rec); }
+  .ov-rec.q { color: var(--muted); }
+  .ov-scene { font: italic 400 24px/1.25 var(--serif); margin: 14px 0 20px; }
+  .ring { width: 112px; height: 112px; position: relative; margin: 0 auto; }
+  .ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+  .ring circle { fill: none; stroke-width: 2; } .ring .bg { stroke: var(--line-2); }
+  .ring .fg { stroke: var(--amber); stroke-dasharray: 402; stroke-dashoffset: 402; transition: stroke-dashoffset .6s ease; }
+  .ring .pct { position: absolute; inset: 0; display: grid; place-items: center; font: 400 22px/1 var(--mono); }
+  .ov-t { margin-top: 18px; font: 500 11px/1.4 var(--ui); letter-spacing: .16em; text-transform: uppercase; }
+  .ov-s { margin-top: 6px; color: var(--muted); font: 12px/1.5 var(--mono); }
+  .ov-note { margin-top: 18px; color: var(--dim); font-size: 12.5px; }
+  .transport { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 12px 14px; border-top: 1px solid var(--line); }
+  .transport .grow { flex: 1; }
+  #status { color: var(--muted); font-size: 12.5px; } #status.err { color: var(--err); }
+
+  .tl { margin-top: 18px; }
+  .ruler { height: 16px; border-bottom: 1px solid var(--line); background: repeating-linear-gradient(90deg, var(--line-2) 0 1px, transparent 1px 24px) bottom left / 100% 6px no-repeat; }
+  .timeline { display: flex; gap: 2px; overflow-x: auto; padding: 14px; }
+  .scene { flex: 0 0 228px; background: var(--s2); border: 1px solid var(--line); cursor: pointer; position: relative; transition: border-color .15s, background .15s; animation: rise .35s ease both; }
+  .scene:hover { border-color: var(--line-2); background: var(--s3); }
+  .scene.sel { border-color: var(--amber); } .scene.live { border-color: var(--rec); }
+  .thumb { aspect-ratio: 16/9; position: relative; background: #0e0d0b; overflow: hidden; border-bottom: 1px solid var(--line); }
+  .thumb::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 7px; z-index: 1; background: repeating-linear-gradient(90deg, transparent 0 6px, rgba(0,0,0,.65) 6px 10px); opacity: .7; }
+  .thumb video, .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .thumb .num { position: absolute; left: 10px; bottom: 8px; z-index: 1; font: 500 11px/1 var(--mono); color: var(--text); background: rgba(0,0,0,.6); padding: 4px 6px; }
+  .thumb .st { position: absolute; right: 8px; bottom: 8px; z-index: 1; font: 500 9.5px/1 var(--ui); letter-spacing: .18em; text-transform: uppercase; padding: 4px 6px; background: rgba(0,0,0,.6); color: var(--muted); }
+  .thumb .st.done { color: var(--ok); } .thumb .st.run { color: var(--rec); } .thumb .st.err { color: var(--err); }
+  .scene.live .thumb .st::before { content: "● "; animation: led 1s steps(2) infinite; }
+  .scene .body { padding: 10px 12px 12px; }
+  .scene .tt { font: italic 400 15.5px/1.3 var(--serif); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .scene .sm { color: var(--muted); font-size: 12px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; margin-top: 4px; }
+  .add { flex: 0 0 110px; display: grid; place-items: center; border: 1px dashed var(--line-2); color: var(--muted); cursor: pointer; font: 500 10.5px/1 var(--ui); letter-spacing: .2em; text-transform: uppercase; }
+  .add:hover { color: var(--amber); border-color: var(--amber); }
+  .tl-empty { color: var(--dim); padding: 22px 6px; font-size: 13px; }
+
+  .editor { margin-top: 18px; }
+  .ed-body { padding: 16px; }
+  #eTitle { font: italic 400 22px/1.2 var(--serif); background: transparent; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 4px 0 10px; margin-bottom: 18px; }
+  #eTitle:focus { border-bottom-color: var(--amber); background: transparent; }
+  .ed-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .ed-grid .full { grid-column: 1 / -1; }
+  @media (max-width: 760px) { .ed-grid { grid-template-columns: 1fr; } }
+  .ed-grid textarea { min-height: 76px; font-size: 13px; }
+  #ePlan { min-height: 118px; }
+  .ed-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); align-items: center; }
+  .ed-actions input { flex: 1; min-width: 220px; height: 34px; padding: 0 12px; }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="mark" href="story.html#/"><span class="glyph"><img src="logo.svg" alt="" width="26" height="26" style="display:block"></span><span class="name">Plan-Séquence</span><span class="tag">Studio de cinéma</span></a>
+  <nav class="tabs-nav"><a href="story.html#/" data-nav="home">Accueil</a><a href="story.html#/films" data-nav="films">Films</a><a href="video.html" data-nav="video">Vidéo</a><a href="index.html" data-nav="images">Images</a></nav>
+  <span class="spacer"></span>
+  <span class="meter" id="queueInfo"></span>
+  <button class="btn ghost" data-quit title="Tout éteindre et libérer la carte graphique">Quitter</button>
+</header>
+
+<!-- ================= home ================= -->
+<section class="view page" id="home">
+  <div class="hero" id="hero"><div class="bg" id="heroBg"></div><div class="in" id="heroIn"></div></div>
+  <div class="row"><div class="row-h"><h3>Films<small id="rFilmsN"></small></h3><a href="#/films">Tout voir →</a></div><div class="strip" id="rFilms"></div></div>
+  <div class="row"><div class="row-h"><h3>Vidéos<small id="rVideosN"></small></h3><a href="video.html">Atelier vidéo →</a></div><div class="strip" id="rVideos"></div></div>
+  <div class="row"><div class="row-h"><h3>Images<small id="rImagesN"></small></h3><a href="index.html">Atelier images →</a></div><div class="strip" id="rImages"></div></div>
+</section>
+
+<!-- ================= library ================= -->
+<section class="view page" id="library">
+  <div class="lib-head">
+    <div><div class="eyebrow" style="width:240px">Bibliothèque</div><h2>Tes films</h2></div>
+    <div class="statline" id="totalStats"></div>
+  </div>
+  <div class="shelf" id="shelf"></div>
+</section>
+
+<!-- ================= create ================= -->
+<section class="view page" id="create">
+  <div class="inner">
+    <button class="back" onclick="go('#/')">← Accueil</button>
+    <div class="eyebrow" style="margin-top:26px">Nouveau film</div>
+    <h2>Un titre.<br>Un récit. <em>Un film.</em></h2>
+    <p class="lead">Le modèle d'écriture rédige l'histoire et la découpe en plans de dix secondes. Tu relis, puis le studio tourne chaque plan dans la continuité du précédent et monte le film. Tout se passe en arrière-plan : tu peux fermer la fenêtre à tout moment.</p>
+    <div class="label">Titre</div>
+    <input type="text" id="fTitle" placeholder="Le dernier train pour Neo-Kyoto" autocomplete="off">
+    <div class="form">
+      <div class="full">
+        <div class="label">Genre</div>
+        <div class="chips wrap" id="fGenre">
+          <button class="chip on" data-v="thriller">Thriller</button><button class="chip" data-v="science-fiction">Science-fiction</button>
+          <button class="chip" data-v="action">Action</button><button class="chip" data-v="romance">Romance</button>
+          <button class="chip" data-v="horreur">Horreur</button><button class="chip" data-v="drame">Drame</button>
+          <button class="chip" data-v="fantasy">Fantasy</button><button class="chip" data-v="comédie">Comédie</button>
+          <button class="chip" data-v="érotique (personnages adultes uniquement)">Érotique 18+</button>
+        </div>
+      </div>
+      <div class="full">
+        <div class="label">Note d'intention <i>optionnel</i></div>
+        <textarea id="fIdea" rows="2" placeholder="Une hackeuse fuit une méga-corporation, ambiance néon et pluie, fin ouverte…"></textarea>
+      </div>
+      <div>
+        <div class="label">Durée</div>
+        <div class="chips" id="fLen"><button class="chip" data-v="3">0:30</button><button class="chip on" data-v="6">1:00</button><button class="chip" data-v="9">1:30</button><button class="chip" data-v="12">2:00</button></div>
+      </div>
+      <div>
+        <div class="label">Définition</div>
+        <div class="chips" id="fQual"><button class="chip on" data-v="sd">480p · rapide</button><button class="chip" data-v="hd">768p · HD</button></div>
+      </div>
+      <div class="full">
+        <label class="switch"><input type="checkbox" id="fKey" checked><span class="tg"></span>Composer d'abord une image d'ouverture pour fixer le look du film</label>
+      </div>
+      <div class="full">
+        <label class="switch"><input type="checkbox" id="fAuto"><span class="tg"></span>Tourner automatiquement dès que le récit est écrit (sans relecture)</label>
+      </div>
+    </div>
+    <div class="create-go">
+      <button class="btn primary big" id="createBtn">Écrire le récit</button>
+      <span class="hint" id="createHint">Le récit s'écrit en environ une minute. Tu peux fermer la fenêtre, une notification te préviendra.</span>
+    </div>
+  </div>
+</section>
+
+<!-- ================= project ================= -->
+<section class="view page" id="project">
+  <div class="projbar">
+    <div class="row1"><button class="back" onclick="go('#/films')">← Films</button><span style="display:flex;gap:14px;align-items:center"><span class="saved" id="saved">Enregistré</span><button class="btn ghost danger" id="pDelete">Supprimer le film</button></span></div>
+    <div id="pKicker"></div>
+    <input id="pTitle" spellcheck="false">
+    <div id="pSynopsis"></div>
+    <div class="statline" id="pStats" style="margin-top:14px"></div>
+  </div>
+  <div class="steps" id="steps">
+    <div class="step" data-s="1"><span class="n">1</span><span class="l">Écriture</span></div>
+    <div class="step" data-s="2"><span class="n">2</span><span class="l">Relecture</span></div>
+    <div class="step" data-s="3"><span class="n">3</span><span class="l">Tournage</span></div>
+    <div class="step" data-s="4"><span class="n">4</span><span class="l">Film</span></div>
+  </div>
+  <div class="guide"><div class="txt"><b id="gTitle"></b><span id="gText"></span></div><div class="actions" id="gActions"></div></div>
+
+  <div class="layout">
+    <aside class="panel side">
+      <div class="panel-h"><div class="ptabs" id="tabs"><button data-t="bible" class="on">Bible</button><button data-t="script">Script</button></div></div>
+      <div class="pane" id="pane-bible">
+        <div class="field"><div class="label">Style visuel <i>ajouté à chaque plan</i></div><textarea id="bStyle"></textarea></div>
+        <div class="field"><div class="label">Personnages &amp; lieux <i>cohérence</i></div><textarea id="bChars" style="min-height:240px"></textarea></div>
+        <div class="field"><div class="label">Synopsis</div><textarea id="bSyn"></textarea></div>
+      </div>
+      <div class="pane" id="pane-script" hidden><div id="script"></div></div>
+    </aside>
+
+    <div class="main">
+      <div class="panel">
+        <div class="panel-h"><span>Visionneuse</span><span class="tc" id="tcInfo" style="color:var(--muted)">00:00:00:00</span></div>
+        <div class="screen" id="screen">
+          <div class="frame"></div>
+          <div class="idle" id="idle"><b id="idleT"></b><span id="idleS"></span></div>
+          <div class="overlay" id="overlay">
+            <div class="ov">
+              <div class="ov-rec" id="ovRec"><span class="led rec"></span><span id="ovRecT">Rec</span></div>
+              <div class="ov-scene" id="ovScene"></div>
+              <div class="ring"><svg viewBox="0 0 140 140"><circle class="bg" cx="70" cy="70" r="64"/><circle class="fg" id="arc" cx="70" cy="70" r="64"/></svg><div class="pct" id="pct">0%</div></div>
+              <div class="ov-t" id="ovT"></div>
+              <div class="ov-s" id="ovS"></div>
+              <div class="ov-note">Tu peux fermer la fenêtre : le travail continue en arrière-plan.</div>
+            </div>
+          </div>
+        </div>
+        <div class="hair"><div id="gbar"></div></div>
+        <div class="transport">
+          <button class="btn" id="playBtn">Lire</button>
+          <button class="btn" id="assembleBtn">Remonter</button>
+          <a class="btn" id="dlBtn" hidden download>Exporter</a>
+          <span class="grow"></span>
+          <span id="status"></span>
+        </div>
+      </div>
+
+      <div class="panel tl">
+        <div class="panel-h"><span>Timeline</span><span class="tc" id="tlInfo" style="color:var(--muted)"></span></div>
+        <div class="ruler"></div>
+        <div class="timeline" id="timeline"></div>
+      </div>
+
+      <div class="panel editor" id="editor" hidden>
+        <div class="panel-h"><span id="eNum">Plan 01</span><span>Inspecteur</span></div>
+        <div class="ed-body">
+          <input type="text" id="eTitle">
+          <div class="ed-grid">
+            <div class="full"><div class="label">Récit <i>ce qui se passe</i></div><textarea id="eRecit"></textarea></div>
+            <div class="full"><div class="label">Plan <i>ce que filme la caméra pendant 10 s, en anglais, envoyé au modèle vidéo</i></div><textarea id="ePlan"></textarea></div>
+            <div><div class="label">Dialogue</div><textarea id="eDial"></textarea></div>
+            <div><div class="label">Son &amp; musique</div><textarea id="eSons"></textarea></div>
+          </div>
+          <div class="ed-actions">
+            <input type="text" id="eAsk" placeholder="Consigne de réécriture : plus de tension, un twist…">
+            <button class="btn" id="eRewrite">Réécrire</button>
+            <button class="btn" id="eShoot"><span class="rec"></span>Tourner ce plan</button>
+            <button class="btn ghost" id="eLeft" title="Déplacer avant">◂</button>
+            <button class="btn ghost" id="eRight" title="Déplacer après">▸</button>
+            <button class="btn danger" id="eDel">Supprimer</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="toast" id="toast"></div>
+<script src="atelier.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const SCENE_SECONDS = 10;
+let P = null, ST = {}, selected = -1, lastUpdated = 0, dirty = false, saveT = null, lastScriptLen = -1;
+
+/* ================= helpers ================= */
+function toast(t, err) { const e = $("toast"); e.textContent = t; e.className = "toast show" + (err ? " err" : ""); clearTimeout(e._t); e._t = setTimeout(() => e.className = "toast", 4200); }
+const urlOf = f => `/view?filename=${encodeURIComponent(f.filename)}&subfolder=${encodeURIComponent(f.subfolder || "")}&type=${f.type || "output"}`;
+function imgOf(name, type) {
+  if (!name) return null;
+  if (name.endsWith(" [output]")) { const n = name.slice(0, -9); const i = n.lastIndexOf("/"); return `/view?filename=${encodeURIComponent(n.slice(i + 1))}&subfolder=${encodeURIComponent(i > 0 ? n.slice(0, i) : "")}&type=output`; }
+  return `/view?filename=${encodeURIComponent(name)}&type=${type || "input"}`;
+}
+const tc = s => { s = Math.max(0, Math.round(s)); return `00:${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}:00`; };
+const fmtTime = s => { s = Math.max(0, Math.round(s)); const m = Math.floor(s / 60); return m ? `${m} min ${String(s % 60).padStart(2, "0")}` : `${s} s`; };
+const nf = new Intl.NumberFormat("fr-FR");
+function statsHtml(st, live) {
+  st = st || {};
+  const parts = [`<span><b>${nf.format(st.tokens || 0)}</b> tokens</span>`,
+    `<span><b>${((st.wh || 0) / 1000).toLocaleString("fr-FR", { maximumFractionDigits: 3 })}</b> kWh</span>`,
+    `<span>≈ <b>${(st.eur || 0).toLocaleString("fr-FR", { style: "currency", currency: "EUR", maximumFractionDigits: 3 })}</b></span>`,
+    `<span><b>${fmtTime(st.seconds || 0)}</b> de calcul</span>`];
+  if (live && live.watts) parts.push(`<span class="live">● ${live.watts} W en ce moment</span>`);
+  return parts.join("");
+}
+async function api(path, body, method) {
+  const r = await fetch(path, body === undefined && !method ? {} : { method: method || "POST", headers: { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || j.error) { const e = new Error(j.error || `erreur ${r.status}`); e.status = r.status; throw e; }
+  return j;
+}
+function chipGroup(id) {
+  const box = $(id);
+  box.addEventListener("click", e => { const b = e.target.closest(".chip"); if (!b) return; box.querySelectorAll(".chip").forEach(c => c.classList.toggle("on", c === b)); });
+  return () => box.querySelector(".chip.on").dataset.v;
+}
+const getGenre = chipGroup("fGenre"), getLen = chipGroup("fLen"), getQual = chipGroup("fQual");
+
+/* ================= routing ================= */
+function go(h) { if (location.hash === h) route(); else location.hash = h; }
+window.addEventListener("hashchange", route);
+async function route() {
+  const h = location.hash || "#/";
+  document.querySelectorAll(".view").forEach(v => v.classList.remove("on"));
+  if (h.startsWith("#/p/")) { $("project").classList.add("on"); await openProject(h.slice(4)); }
+  else if (h === "#/new") { $("create").classList.add("on"); P = null; setTimeout(() => $("fTitle").focus(), 50); }
+  else if (h === "#/films") { $("library").classList.add("on"); P = null; renderLibrary(); }
+  else { $("home").classList.add("on"); P = null; renderHome(); }
+  const navKey = h === "#/films" || h.startsWith("#/p/") || h === "#/new" ? "films" : "home";
+  document.querySelectorAll("[data-nav]").forEach(a => a.classList.toggle("on", a.dataset.nav === navKey));
+  window.scrollTo(0, 0);
+}
+
+/* ================= library ================= */
+const BADGE = p => {
+  if (ST.current === p.id) return ["● En cours", ""];
+  if ((ST.queue || []).includes(p.id)) return ["En file", ""];
+  if (p.film) return ["Film prêt", "ready"];
+  if (!p.scenes) return ["Brouillon", ""];
+  if (p.done) return [`${p.done}/${p.scenes} tournés`, ""];
+  return ["À relire", ""];
+};
+async function renderLibrary() {
+  let list = [], tot = {};
+  try { [list, tot] = await Promise.all([api("/story/projects"), api("/story/stats")]); } catch {}
+  $("totalStats").innerHTML = statsHtml(tot.total) + (tot.price_hp ? `<span>tarif ${String(tot.price_hp).replace(".", ",")} € HP · ${String(tot.price_hc).replace(".", ",")} € HC</span>` : "");
+  const shelf = $("shelf"); shelf.innerHTML = "";
+  const nw = document.createElement("div"); nw.className = "poster new";
+  nw.innerHTML = `<div class="art"><div class="plus"><span>+</span><b>Nouveau film</b><i>Un titre suffit pour commencer</i></div></div><div class="meta"><span>&nbsp;</span></div>`;
+  nw.onclick = () => go("#/new"); shelf.appendChild(nw);
+  list.forEach((p, k) => shelf.appendChild(posterEl(p, k)));
+}
+function posterEl(p, k) {
+    const d = document.createElement("div"); d.className = "poster"; d.style.animationDelay = Math.min(k * 40, 400) + "ms";
+    const poster = p.poster ? imgOf(p.poster.name, p.poster.type) : null;
+    const [bt, bc] = BADGE(p);
+    d.innerHTML = `<div class="art">${poster ? `<img alt="">` : `<div class="noart"><img src="logo.svg" alt=""></div>`}<span class="badge ${bc}"></span><div class="cap"><div class="g"></div><div class="t"></div></div></div><div class="meta"><span class="m1"></span><span class="m2"></span></div>`;
+    if (poster) d.querySelector(".art > img").src = poster;
+    d.querySelector(".badge").textContent = bt;
+    d.querySelector(".g").textContent = (p.genre || "").split(" (")[0];
+    d.querySelector(".t").textContent = p.title || "Sans titre";
+    d.querySelector(".m1").textContent = `${p.scenes || 0} plans · ${tc((p.scenes || 0) * SCENE_SECONDS).slice(3, 8)}`;
+    d.querySelector(".m2").textContent = p.stats ? (p.stats.eur || 0).toLocaleString("fr-FR", { style: "currency", currency: "EUR", maximumFractionDigits: 2 }) : "";
+    d.onclick = () => go("#/p/" + p.id);
+    const del = document.createElement("span"); del.className = "del"; del.title = "Supprimer le film"; del.textContent = "✕";
+    del.onclick = async e => { e.stopPropagation(); if (await deleteFilm(p)) route(); };
+    d.appendChild(del);
+    return d;
+}
+async function deleteFilm(p) {
+  if (!await psConfirm("Supprimer ce film ?", `« ${p.title || "Sans titre"} » est supprimé avec tous ses plans et son montage. Les fichiers partent à la Corbeille.`, "Supprimer", true)) return false;
+  try { await api(`/story/film/${p.id}/delete`, {}); toast("Film supprimé."); return true; } catch (e) { toast(e.message, true); return false; }
+}
+$("pDelete").onclick = async () => { if (P && await deleteFilm(P)) go("#/films"); };
+
+/* ================= home ================= */
+const mediaUrl = i => `/view?filename=${encodeURIComponent(i.filename)}&subfolder=${encodeURIComponent(i.subfolder || "")}&type=${i.type || "output"}`;
+const eurf = v => (v || 0).toLocaleString("fr-FR", { style: "currency", currency: "EUR", maximumFractionDigits: 2 });
+async function renderHome() {
+  let films = [], vids = { items: [], total: {} }, imgs = { items: [], total: {} }, tot = {};
+  try { [films, vids, imgs, tot] = await Promise.all([api("/story/projects"), api("/story/media/video"), api("/story/media/image"), api("/story/stats")]); } catch {}
+  const ft = tot.total || {}, vt = vids.total || {}, it = imgs.total || {};
+  const all = { tokens: ft.tokens || 0, wh: (ft.wh || 0) + (vt.wh || 0) + (it.wh || 0), eur: (ft.eur || 0) + (vt.eur || 0) + (it.eur || 0), seconds: (ft.seconds || 0) + (vt.seconds || 0) + (it.seconds || 0) };
+  // hero: the most recent film
+  const f = films[0];
+  const hi = $("heroIn");
+  if (f) {
+    const bg = f.poster ? imgOf(f.poster.name, f.poster.type) : "";
+    $("heroBg").style.backgroundImage = bg ? `url("${bg}")` : "none";
+    hi.innerHTML = `<div class="eyebrow" style="width:260px"></div><h2></h2><p></p><div class="acts"></div><div class="statline">${statsHtml(all)}</div>`;
+    hi.querySelector(".eyebrow").textContent = BADGE(f)[0] === "Film prêt" ? "Dernier film" : "En chantier · " + BADGE(f)[0];
+    hi.querySelector("h2").textContent = f.title || "Sans titre";
+    hi.querySelector("p").textContent = f.synopsis || "";
+    const a = hi.querySelector(".acts");
+    a.append(btn(f.film ? "▶ Voir le film" : "Ouvrir", "primary big", () => go("#/p/" + f.id)), btn("+ Nouveau film", "big", () => go("#/new")));
+  } else {
+    $("heroBg").style.backgroundImage = "none";
+    hi.innerHTML = `<div class="eyebrow" style="width:260px">Plan-Séquence</div><h2>Un titre.<br>Un récit. Un film.</h2><p>Donne un titre : le studio écrit l'histoire, la découpe en plans et tourne le film, plan après plan.</p><div class="acts"></div>`;
+    hi.querySelector(".acts").append(btn("Créer mon premier film", "primary big", () => go("#/new")));
+  }
+  // films row
+  const rf = $("rFilms"); rf.innerHTML = "";
+  const nw = document.createElement("div"); nw.className = "poster new";
+  nw.innerHTML = `<div class="art"><div class="plus"><span>+</span><b>Nouveau film</b></div></div>`; nw.onclick = () => go("#/new"); rf.appendChild(nw);
+  films.forEach((p, k) => rf.appendChild(posterEl(p, k)));
+  $("rFilmsN").textContent = films.length ? `${films.length} · ${eurf(ft.eur)}` : "";
+  // videos row
+  const rv = $("rVideos"); rv.innerHTML = "";
+  vids.items.slice(0, 30).forEach((x, k) => {
+    const t = document.createElement("div"); t.className = "tile"; t.style.animationDelay = Math.min(k * 30, 300) + "ms";
+    const v = document.createElement("video"); v.src = mediaUrl(x); v.muted = true; v.loop = true; v.preload = "metadata"; v.playsInline = true;
+    t.appendChild(v); t.insertAdjacentHTML("beforeend", '<div class="cap"></div><span class="del" title="Supprimer">✕</span>');
+    t.querySelector(".cap").textContent = x.prompt || "";
+    t.onmouseenter = () => v.play().catch(() => {}); t.onmouseleave = () => { v.pause(); v.currentTime = 0; };
+    t.onclick = () => location.href = "video.html?open=" + encodeURIComponent(x.filename);
+    t.querySelector(".del").onclick = e => { e.stopPropagation(); delMedia("video", x); };
+    rv.appendChild(t);
+  });
+  if (!vids.items.length) rv.innerHTML = '<div class="none">Aucune vidéo pour l\'instant. L\'atelier vidéo tourne un plan seul à partir d\'un texte ou d\'une image.</div>';
+  $("rVideosN").textContent = vids.items.length ? `${vt.count} · ${eurf(vt.eur)}` : "";
+  // images row
+  const ri = $("rImages"); ri.innerHTML = "";
+  imgs.items.slice(0, 40).forEach((x, k) => {
+    const t = document.createElement("div"); t.className = "tile sq"; t.style.animationDelay = Math.min(k * 30, 300) + "ms";
+    t.innerHTML = '<img alt="" loading="lazy"><div class="cap"></div><span class="del" title="Supprimer">✕</span>';
+    t.querySelector("img").src = mediaUrl(x); t.querySelector(".cap").textContent = x.prompt || "";
+    t.onclick = () => location.href = "index.html?open=" + encodeURIComponent(x.filename);
+    t.querySelector(".del").onclick = e => { e.stopPropagation(); delMedia("image", x); };
+    ri.appendChild(t);
+  });
+  if (!imgs.items.length) ri.innerHTML = '<div class="none">Aucune image pour l\'instant. L\'atelier images crée et retouche des images.</div>';
+  $("rImagesN").textContent = imgs.items.length ? `${it.count} · ${eurf(it.eur)}` : "";
+}
+async function delMedia(kind, x) {
+  if (!await psConfirm(kind === "video" ? "Supprimer cette vidéo ?" : "Supprimer cette image ?", "Elle est retirée de la bibliothèque et son fichier part à la Corbeille.", "Supprimer", true)) return;
+  await api(`/story/media/${kind}/delete`, { filename: x.filename, subfolder: x.subfolder }); toast("Supprimé."); renderHome();
+}
+
+/* ================= create ================= */
+$("createBtn").onclick = createFilm;
+$("fTitle").addEventListener("keydown", e => { if (e.key === "Enter") createFilm(); });
+async function createFilm() {
+  const title = $("fTitle").value.trim();
+  if (!title) { $("fTitle").focus(); return toast("Écris d'abord un titre.", true); }
+  const p = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), title, genre: getGenre(), idea: $("fIdea").value.trim(),
+    count: Number(getLen()), quality: getQual(), keyframe: $("fKey").checked, autoshoot: $("fAuto").checked,
+    synopsis: "", style: "", characters: "", scenes: [], script: "", film: null, key: null };
+  $("createBtn").disabled = true;
+  try {
+    await api("/story/project/" + p.id, p);
+    await api("/story/job", { type: "write", p: p.id });
+    if (p.autoshoot) await api("/story/job", { type: "shoot", p: p.id });
+    $("fTitle").value = ""; $("fIdea").value = "";
+    go("#/p/" + p.id);
+  } catch (e) { toast(e.message, true); }
+  finally { $("createBtn").disabled = false; }
+}
+
+/* ================= project ================= */
+async function openProject(id) {
+  try { P = await api("/story/project/" + id); } catch { toast("Film introuvable.", true); return go("#/"); }
+  lastUpdated = P.updated || 0; selected = -1; dirty = false; lastScriptLen = -1; $("editor").hidden = true;
+  $("script").textContent = P.script || "";
+  render(); poll();
+}
+const isBusy = () => P && ((ST.busy || []).includes(P.id));
+const proj = () => ST.project || {};
+
+function stepOf() {
+  const s = proj();
+  if (s.job === "write" || (!P.scenes.length)) return 1;
+  if (s.job === "shoot" || s.job === "assemble") return 3;
+  if (P.film) return 4;
+  if (P.scenes.some(x => x.clip)) return 3;
+  return 2;
+}
+
+function render() {
+  if (!P) return;
+  const busy = isBusy(), s = proj();
+  $("pTitle").value = P.title || ""; $("pTitle").readOnly = busy;
+  $("pSynopsis").textContent = P.synopsis || "";
+  $("pKicker").textContent = `${(P.genre || "Film").split(" (")[0]} — ${P.scenes.length || P.count} plans — ${P.quality === "hd" ? "768p" : "480p"}`;
+  $("pStats").innerHTML = statsHtml(P.stats, s.state === "running" ? s : null);
+  for (const [id, k] of [["bStyle", "style"], ["bChars", "characters"], ["bSyn", "synopsis"]]) { if (document.activeElement !== $(id)) $(id).value = P[k] || ""; $(id).readOnly = busy; }
+  // steps
+  const cur = stepOf();
+  document.querySelectorAll(".step").forEach(el => { const n = +el.dataset.s; el.className = "step" + (n < cur ? " done" : n === cur ? " cur" : "") + (n === cur && busy ? " active" : ""); });
+  renderGuide(cur, busy, s);
+  renderTimeline();
+  renderScreen(busy, s);
+  if (selected >= 0) fillEditor();
+  $("saved").textContent = busy ? "Le serveur travaille sur ce film" : dirty ? "Modifications…" : "Enregistré";
+  $("saved").className = "saved" + (dirty || busy ? " dirty" : "");
+  $("assembleBtn").disabled = busy || !P.scenes.some(x => x.clip);
+  $("playBtn").disabled = !P.scenes.some(x => x.clip);
+  if (P.film) { $("dlBtn").hidden = false; $("dlBtn").href = urlOf(P.film); $("dlBtn").setAttribute("download", P.film.filename); } else $("dlBtn").hidden = true;
+  ["eRewrite", "eShoot", "eDel", "eLeft", "eRight", "pDelete"].forEach(x => $(x).disabled = busy);
+  ["eTitle", "eRecit", "ePlan", "eDial", "eSons"].forEach(x => $(x).readOnly = busy);
+}
+
+function btn(label, cls, fn) { const b = document.createElement("button"); b.className = "btn " + (cls || ""); b.innerHTML = label; b.onclick = fn; return b; }
+function renderGuide(cur, busy, s) {
+  const A = $("gActions"); A.innerHTML = "";
+  const done = P.scenes.filter(x => x.clip && x.status === "done").length, n = P.scenes.length;
+  let t = "", x = "";
+  if (s.state === "queued") { t = `En file d'attente (position ${s.queue_pos || "?"})`; x = "Un autre film utilise la carte graphique. Ce film démarrera tout seul ensuite."; A.append(btn("Annuler", "danger", stopJob)); }
+  else if (busy && s.job === "write") { t = "Le récit s'écrit"; x = "Tu peux fermer la fenêtre : une notification te préviendra quand il sera prêt."; A.append(btn("Arrêter", "danger", stopJob)); }
+  else if (busy && s.job === "rewrite") { t = "Réécriture en cours"; x = "Le plan sélectionné est en train d'être réécrit."; A.append(btn("Arrêter", "danger", stopJob)); }
+  else if (busy && (s.job === "shoot" || s.job === "assemble")) { t = s.job === "assemble" ? "Montage en cours" : "Tournage en cours"; x = "Tu peux fermer la fenêtre ou éteindre l'écran : le film continue, une notification te préviendra."; A.append(btn("Arrêter", "danger", stopJob)); }
+  else if (cur === 1) { t = "Aucun récit pour l'instant"; x = s.error ? "L'écriture a échoué : " + s.error : "Lance l'écriture pour générer le récit et les plans."; A.append(btn("Écrire le récit", "primary", () => job("write"))); }
+  else if (cur === 2) { t = "Relis les plans"; x = "Clique un plan dans la timeline pour le modifier ou le faire réécrire. Quand tout te va, lance le tournage."; A.append(btn('<span class="rec"></span>Tourner le film', "amber", () => job("shoot"))); }
+  else if (cur === 3) { t = `${done} plan${done > 1 ? "s" : ""} sur ${n} tourné${done > 1 ? "s" : ""}`; x = s.error ? "Le tournage s'est arrêté : " + s.error : "Reprends le tournage là où il s'est arrêté."; A.append(btn('<span class="rec"></span>Tourner la suite', "amber", () => job("shoot"))); }
+  else { t = "Ton film est prêt"; x = `${n} plans · ${tc(n * SCENE_SECONDS)}. Tu peux le lire, l'exporter, ou retourner un plan puis remonter le film.`; A.append(btn("Lire le film", "primary", play), btn("Exporter", "", () => $("dlBtn").click())); }
+  $("gTitle").textContent = t; $("gText").textContent = x;
+}
+
+function renderScreen(busy, s) {
+  const ov = $("overlay");
+  if (busy && (s.job === "shoot" || s.job === "assemble" || s.state === "queued")) {
+    ov.classList.add("on");
+    $("ovRec").className = "ov-rec" + (s.state === "queued" ? " q" : ""); $("ovRecT").textContent = s.state === "queued" ? "En file" : "Rec";
+    $("ovScene").textContent = s.state === "queued" ? "En attente de la carte graphique" : (s.phase || "");
+    const p = s.pct || 0; $("arc").style.strokeDashoffset = 402 * (1 - p); $("pct").textContent = Math.round(p * 100) + "%";
+    $("ovT").textContent = s.detail || "";
+    const el = s.started ? (Date.now() / 1000 - s.started) : 0;
+    $("ovS").textContent = s.state === "running" ? `${fmtTime(el)} écoulé${s.eta ? ` · reste ~${fmtTime(s.eta)}` : ""}${s.watts ? ` · ${s.watts} W` : ""}` : "";
+    $("gbar").style.width = Math.round(p * 100) + "%";
+    return;
+  }
+  ov.classList.remove("on");
+  const done = P.scenes.filter(x => x.clip).length;
+  $("gbar").style.width = (P.scenes.length ? Math.round(done / P.scenes.length * 100) : 0) + "%";
+  if (busy && (s.job === "write" || s.job === "rewrite")) { showIdle(s.job === "write" ? "Le récit s'écrit…" : "Réécriture…", s.detail || "Le texte apparaît dans l'onglet Script."); setTab("script"); renderScript(s); return; }
+  if ($("screen").querySelector("video") || $("screen").querySelector("img.still")) return;   // keep what the user is watching
+  if (P.film) showMedia(P.film);
+  else { const last = [...P.scenes].reverse().find(x => x.clip); if (last) showMedia(last.clip); else if (P.key) showStill(imgOf(P.key)); else showIdle(P.scenes.length ? "Prêt à tourner" : "Pas encore de récit", P.scenes.length ? "Relis les plans, puis lance le tournage." : ""); }
+}
+function showIdle(t, s) { clearScreen(); $("idle").hidden = false; $("idleT").textContent = t; $("idleS").textContent = s || ""; }
+function clearScreen() { $("screen").querySelectorAll("video,img.still").forEach(v => v.remove()); }
+function showMedia(f, autoplay, onEnded) {
+  clearScreen(); $("idle").hidden = true;
+  const v = document.createElement("video"); v.src = urlOf(f); v.controls = true; v.playsInline = true; if (autoplay) v.autoplay = true; if (onEnded) v.onended = onEnded;
+  $("screen").prepend(v); return v;
+}
+function showStill(src) { clearScreen(); $("idle").hidden = true; const i = document.createElement("img"); i.className = "still"; i.src = src; $("screen").prepend(i); }
+function play() {
+  if (P.film) return showMedia(P.film, true);
+  const clips = P.scenes.filter(s => s.clip); let k = 0;
+  const next = () => { if (k < clips.length) { selectScene(P.scenes.indexOf(clips[k]), false); showMedia(clips[k++].clip, true, next); } };
+  next();
+}
+$("playBtn").onclick = play;
+$("assembleBtn").onclick = () => job("assemble");
+
+function renderScript(s) {
+  const box = $("script"), text = s.script || "";
+  if (text.length === lastScriptLen && !s.think) return;
+  lastScriptLen = text.length;
+  box.innerHTML = "";
+  if (s.think && !text) { const t = document.createElement("span"); t.className = "think"; t.textContent = "Réflexion : " + s.think.slice(-600); box.appendChild(t); }
+  box.appendChild(document.createTextNode(text));
+  const c = document.createElement("span"); c.className = "caret"; box.appendChild(c);
+  const pane = $("pane-script"); pane.scrollTop = pane.scrollHeight;
+}
+function setTab(t) { $("tabs").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.t === t)); $("pane-bible").hidden = t !== "bible"; $("pane-script").hidden = t !== "script"; }
+$("tabs").onclick = e => { const b = e.target.closest("button"); if (b) { setTab(b.dataset.t); if (b.dataset.t === "script" && !isBusy()) $("script").textContent = P.script || ""; } };
+
+const SL = { todo: ["À tourner", ""], stale: ["À refaire", "err"], run: ["Rec", "run"], done: ["Tourné", "done"], err: ["Erreur", "err"], queued: ["En file", ""] };
+let tlSig = "";
+function renderTimeline() {
+  const s = proj();
+  const sig = JSON.stringify(P.scenes.map(x => [x.id, x.title, x.recit, x.status, x.clip && x.clip.filename])) + selected + (s.scene ?? "");
+  const done = P.scenes.filter(x => x.clip && x.status === "done").length;
+  $("tlInfo").textContent = P.scenes.length ? `${done}/${P.scenes.length} plans tournés · durée ${tc(P.scenes.length * SCENE_SECONDS)}` : "";
+  $("tcInfo").textContent = tc(P.scenes.length * SCENE_SECONDS);
+  if (sig === tlSig) return; tlSig = sig;
+  const tl = $("timeline"); tl.innerHTML = "";
+  if (!P.scenes.length) { tl.innerHTML = '<div class="tl-empty">Les plans apparaîtront ici au fur et à mesure de l\'écriture.</div>'; return; }
+  P.scenes.forEach((x, i) => {
+    const d = document.createElement("div");
+    d.className = "scene" + (i === selected ? " sel" : "") + (x.status === "run" ? " live" : "");
+    const [st, sc] = SL[x.status] || SL.todo;
+    d.innerHTML = `<div class="thumb"><span class="num">PLAN ${String(i + 1).padStart(2, "0")}</span><span class="st ${sc}">${st}</span></div><div class="body"><div class="tt"></div><div class="sm"></div></div>`;
+    d.querySelector(".tt").textContent = x.title || `Plan ${i + 1}`;
+    d.querySelector(".sm").textContent = x.recit || x.plan || "";
+    if (x.clip) {
+      const v = document.createElement("video"); v.src = urlOf(x.clip); v.muted = true; v.loop = true; v.preload = "metadata"; v.playsInline = true;
+      d.querySelector(".thumb").prepend(v);
+      d.onmouseenter = () => v.play().catch(() => {}); d.onmouseleave = () => { v.pause(); v.currentTime = 0; };
+    } else if (x.last) { const im = document.createElement("img"); im.src = imgOf(x.last); d.querySelector(".thumb").prepend(im); }
+    d.onclick = () => selectScene(i, true);
+    tl.appendChild(d);
+  });
+  if (!isBusy()) {
+    const add = document.createElement("div"); add.className = "add"; add.textContent = "+ Plan";
+    add.onclick = () => { P.scenes.push({ id: Math.random().toString(36).slice(2, 10), title: "Nouveau plan", recit: "", plan: "", dialogue: "", sons: "", clip: null, last: null, status: "todo" }); markDirty(); selectScene(P.scenes.length - 1, false); };
+    tl.appendChild(add);
+  }
+}
+
+function selectScene(i, playIt) {
+  selected = i; tlSig = ""; renderTimeline();
+  const s = P.scenes[i]; $("editor").hidden = !s; if (!s) return;
+  fillEditor(true);
+  if (playIt && s.clip && proj().job !== "shoot") showMedia(s.clip, true);
+}
+function fillEditor(force) {
+  const s = P.scenes[selected]; if (!s) { $("editor").hidden = true; return; }
+  $("eNum").textContent = `Plan ${String(selected + 1).padStart(2, "0")}`;
+  for (const [id, k] of [["eTitle", "title"], ["eRecit", "recit"], ["ePlan", "plan"], ["eDial", "dialogue"], ["eSons", "sons"]])
+    if (force || document.activeElement !== $(id)) $(id).value = s[k] || "";
+}
+const bind = (id, key) => $(id).addEventListener("input", () => { const s = P && P.scenes[selected]; if (!s || isBusy()) return; s[key] = $(id).value; if (s.clip && s.status === "done" && !["title", "recit"].includes(key)) s.status = "stale"; markDirty(); });
+bind("eTitle", "title"); bind("eRecit", "recit"); bind("ePlan", "plan"); bind("eDial", "dialogue"); bind("eSons", "sons");
+$("pTitle").addEventListener("input", () => { if (P && !isBusy()) { P.title = $("pTitle").value; markDirty(); } });
+for (const [id, k] of [["bStyle", "style"], ["bChars", "characters"], ["bSyn", "synopsis"]]) $(id).addEventListener("input", () => { if (P && !isBusy()) { P[k] = $(id).value; markDirty(); } });
+
+function markDirty() {
+  dirty = true; $("saved").textContent = "Modifications…"; $("saved").className = "saved dirty"; tlSig = ""; renderTimeline();
+  clearTimeout(saveT); saveT = setTimeout(saveNow, 700);
+}
+async function saveNow() {
+  if (!P || !dirty) return;
+  try { await api("/story/project/" + P.id, P); dirty = false; const fresh = await api("/story/project/" + P.id); lastUpdated = fresh.updated; $("saved").textContent = "Enregistré"; $("saved").className = "saved"; }
+  catch (e) { if (e.status === 409) { dirty = false; toast("Le serveur travaille sur ce film : modification annulée.", true); P = await api("/story/project/" + P.id); render(); } }
+}
+
+$("eRewrite").onclick = async () => { if (selected < 0) return; await saveNow(); job("rewrite", { i: selected, ask: $("eAsk").value.trim() }); $("eAsk").value = ""; };
+$("eShoot").onclick = async () => { if (selected < 0) return; await saveNow(); job("shoot", { only: [selected] }); };
+$("eDel").onclick = async () => { if (selected < 0) return; if (!await psConfirm("Supprimer ce plan ?", "Le plan est retiré du film. Sa vidéo reste dans le dossier output.", "Supprimer", true)) return; P.scenes.splice(selected, 1); selected = -1; $("editor").hidden = true; markDirty(); };
+function move(d) { const i = selected, j = i + d; if (i < 0 || j < 0 || j >= P.scenes.length) return; [P.scenes[i], P.scenes[j]] = [P.scenes[j], P.scenes[i]]; selected = j; markDirty(); fillEditor(true); }
+$("eLeft").onclick = () => move(-1); $("eRight").onclick = () => move(1);
+
+async function job(type, extra) {
+  await saveNow();
+  try { await api("/story/job", Object.assign({ type, p: P.id }, extra || {})); toast(type === "shoot" ? "Tournage lancé. Tu peux fermer la fenêtre." : type === "write" ? "Écriture lancée." : type === "assemble" ? "Montage lancé." : "Réécriture lancée."); poll(); }
+  catch (e) { toast(e.message, true); }
+}
+async function stopJob() {
+  if (!await psConfirm("Arrêter ?", "La tâche en cours sur ce film s'arrête. Ce qui est déjà écrit ou tourné est conservé.", "Arrêter", true)) return;
+  await api("/story/stop", { p: P.id }); toast("Arrêt demandé."); poll();
+}
+
+/* ================= live state ================= */
+let pollT = null, wasBusy = false;
+async function poll() {
+  clearTimeout(pollT);
+  try {
+    ST = await api("/story/status" + (P ? "?p=" + P.id : ""));
+    const n = (ST.busy || []).length;
+    $("queueInfo").innerHTML = n ? `<span class="led busy"></span>${ST.queue.length ? `${n} films en cours ou en file` : "1 film en cours"}` : "";
+    if (P) {
+      const s = proj(), busy = isBusy();
+      if (s.updated && s.updated > lastUpdated + 0.001 && !dirty) { P = await api("/story/project/" + P.id); lastUpdated = P.updated; if (!busy && P.script) $("script").textContent = P.script; }
+      if (wasBusy && !busy) { clearScreen(); if (s.error) toast(s.error, true); if (!s.job) setTab("bible"); }
+      wasBusy = busy;
+      render();
+    } else if ($("library").classList.contains("on") && n) renderLibrary();
+  } catch {}
+  pollT = setTimeout(poll, P && isBusy() ? 900 : 2500);
+}
+
+route(); poll();
+</script>
+</body>
+</html>

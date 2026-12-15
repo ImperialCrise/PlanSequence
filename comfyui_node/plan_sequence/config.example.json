@@ -1,0 +1,9 @@
+{
+  "llama_server": "C:\\path\\to\\llama.cpp\\llama-server.exe",
+  "llama_model": "C:\\path\\to\\models\\Qwen4-35B-A3B-Uncensored-AD-IQ4_XS-00001-of-00002.gguf",
+  "price_kwh_hp": 0.20,
+  "price_kwh_hc": 0.15,
+  "hc_start_hour": 22,
+  "hc_end_hour": 6,
+  "pc_extra_watts": 90
+}

@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Plan-Séquence · Vidéo</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="atelier.css">
+<style>
+  .wrap { padding: 22px 26px 60px; }
+  .grid { display: grid; grid-template-columns: 400px minmax(0, 1fr); gap: 18px; align-items: start; }
+  @media (max-width: 1000px) { .grid { grid-template-columns: 1fr; } .controls { position: static !important; } }
+  .controls { position: sticky; top: 76px; }
+  .controls .in { padding: 16px; }
+  .field { margin-bottom: 18px; }
+  .seg { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--line); border-radius: var(--r); margin-bottom: 14px; }
+  .seg button { all: unset; cursor: pointer; text-align: center; padding: 10px 8px; color: var(--muted); font: 500 11.5px/1.35 var(--ui); letter-spacing: .1em; text-transform: uppercase; border-right: 1px solid var(--line); transition: .15s; }
+  .seg button:last-child { border-right: 0; }
+  .seg button:hover { color: var(--text); background: var(--s2); }
+  .seg button.on { color: #120d05; background: var(--amber); }
+  .seg button small { display: block; font: 400 11px var(--body); letter-spacing: 0; text-transform: none; opacity: .75; }
+  #scene { min-height: 120px; } #speech { min-height: 56px; }
+  .drop { position: relative; border: 1px dashed var(--line-2); border-radius: var(--r); min-height: 130px; display: grid; place-items: center; text-align: center; color: var(--muted); font-size: 13px; cursor: pointer; overflow: hidden; transition: .15s; }
+  .drop:hover, .drop.over { border-color: var(--amber); color: var(--text); }
+  .drop img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .drop .x { position: absolute; top: 8px; right: 8px; z-index: 2; display: none; }
+  .drop.has .x { display: inline-flex; }
+  .slider { display: flex; align-items: center; gap: 14px; }
+  input[type=range] { flex: 1; accent-color: var(--amber); }
+  .val { font: 500 12px/1 var(--mono); min-width: 48px; text-align: right; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  details { margin: 0 0 16px; border-top: 1px solid var(--line); padding-top: 12px; }
+  summary { cursor: pointer; font: 500 10.5px/1 var(--ui); letter-spacing: .2em; text-transform: uppercase; color: var(--muted); }
+  summary:hover { color: var(--text); }
+  #go { width: 100%; }
+  .kbd { margin-top: 8px; text-align: center; font: 11px var(--mono); color: var(--dim); }
+
+  .screen { position: relative; aspect-ratio: 16/9; max-height: max(300px, calc(100vh - 260px)); width: 100%; background: #000; display: grid; place-items: center; overflow: hidden; }
+  .screen video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+  .idle { text-align: center; color: var(--muted); padding: 20px; }
+  .idle b { display: block; font: italic 400 26px/1.2 var(--serif); color: var(--text); margin-bottom: 6px; }
+  .progress { position: absolute; inset: 0; display: none; place-items: center; background: rgba(8,7,6,.9); z-index: 3; }
+  body.busy .progress { display: grid; }
+  .ov-rec { display: flex; justify-content: center; align-items: center; gap: 8px; font: 500 10.5px/1 var(--ui); letter-spacing: .28em; text-transform: uppercase; color: var(--rec); margin-bottom: 20px; }
+  .ring { width: 112px; height: 112px; position: relative; margin: 0 auto; }
+  .ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+  .ring circle { fill: none; stroke-width: 2; } .ring .bg { stroke: var(--line-2); }
+  .ring .fg { stroke: var(--amber); stroke-dasharray: 427; stroke-dashoffset: 427; transition: stroke-dashoffset .4s ease; }
+  .ring .pct { position: absolute; inset: 0; display: grid; place-items: center; font: 400 22px/1 var(--mono); }
+  .phase { margin-top: 18px; text-align: center; font: 500 11px/1.4 var(--ui); letter-spacing: .16em; text-transform: uppercase; }
+  .phase small { display: block; margin-top: 6px; color: var(--muted); font: 12px var(--mono); letter-spacing: 0; text-transform: none; }
+  .meta { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-top: 1px solid var(--line); min-height: 58px; }
+  .meta .p { flex: 1; color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .meta .p.err { color: var(--err); }
+  .gal { margin-top: 18px; }
+  .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 2px; padding: 14px; }
+  .tile { position: relative; background: #000; border: 1px solid var(--line); cursor: pointer; aspect-ratio: 16/10; transition: border-color .15s; animation: rise .35s ease both; }
+  .tile:hover { border-color: var(--amber); }
+  .tile .meta { position: absolute; top: 8px; left: 8px; font: 10.5px/1 var(--mono); color: var(--text); background: rgba(0,0,0,.65); padding: 4px 6px; }
+  .tile .del { position: absolute; top: 6px; right: 6px; width: 26px; height: 26px; display: grid; place-items: center; background: rgba(8,7,6,.8); border: 1px solid var(--line-2); color: var(--muted); font-size: 12px; opacity: 0; transition: opacity .15s; }
+  .tile:hover .del { opacity: 1; } .tile .del:hover { color: var(--err); border-color: var(--err); }
+  .tile video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .tile .cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 18px 10px 8px; font-size: 12px; color: #ddd; background: linear-gradient(transparent, rgba(0,0,0,.85)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
+  .empty { color: var(--dim); font-size: 13px; padding: 6px 2px; }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="mark" href="story.html#/"><span class="glyph"><img src="logo.svg" alt="" width="26" height="26" style="display:block"></span><span class="name">Plan-Séquence</span><span class="tag">Studio de cinéma</span></a>
+  <nav class="tabs-nav"><a href="story.html#/" data-nav="home">Accueil</a><a href="story.html#/films" data-nav="films">Films</a><a href="video.html" data-nav="video" class="on">Vidéo</a><a href="index.html" data-nav="images">Images</a></nav>
+  <span class="spacer"></span>
+  <span class="meter" id="sub" style="text-transform:none;letter-spacing:.02em"></span>
+  <button class="btn ghost" data-quit title="Tout éteindre">Quitter</button>
+</header>
+
+<div class="wrap">
+  <div class="grid">
+    <section class="panel controls">
+      <div class="panel-h"><span>Plan unique</span><span>Réglages</span></div>
+      <div class="in">
+        <div class="label">Moteur</div>
+        <div class="seg" id="model">
+          <button data-k="h3" class="on">MiniMax-H3<small>Sulphur-3 · qualité</small></button>
+          <button data-k="ltx">LTX-2.5<small>rapide</small></button>
+        </div>
+        <div class="seg" id="mode">
+          <button data-m="t2v" class="on">Texte → Vidéo</button>
+          <button data-m="i2v">Image → Vidéo</button>
+        </div>
+
+        <div class="field" id="imgField" hidden>
+          <div class="label">Image de départ</div>
+          <label class="drop" id="drop">
+            <span id="dropTxt">Glisse une image ici<br>ou clique pour choisir</span>
+            <input type="file" id="file" accept="image/*" hidden>
+            <button class="btn x" id="clearImg" type="button" title="Retirer">Retirer</button>
+          </label>
+        </div>
+
+        <div class="field">
+          <div class="label">Plan <i>ce qu'on voit, la caméra</i></div>
+          <textarea id="scene" placeholder="Slow dolly shot through a neon-lit street at night in the rain…"></textarea>
+        </div>
+        <div class="field">
+          <div class="label">Dialogue <i>optionnel</i></div>
+          <textarea id="speech" placeholder='"Welcome to the future."'></textarea>
+        </div>
+        <div class="field">
+          <div class="label">Son <i>optionnel</i></div>
+          <input type="text" id="sounds" placeholder="rain, distant traffic, unscored">
+        </div>
+        <div class="field">
+          <div class="label">Format</div>
+          <div class="chips" id="size"></div>
+        </div>
+        <div class="field">
+          <div class="label">Durée</div>
+          <div class="slider"><input type="range" id="dur" min="5" max="15" step="1" value="5"><span class="val" id="durV">5 s</span></div>
+        </div>
+
+        <details id="adv">
+          <summary>Réglages avancés</summary>
+          <div class="row2" style="margin-top:14px">
+            <div class="field">
+              <div class="label">Passes</div>
+              <div class="chips" id="steps"><button class="chip on" data-v="8">8</button><button class="chip" data-v="12">12</button></div>
+            </div>
+            <div class="field">
+              <div class="label">CFG</div>
+              <div class="slider"><input type="range" id="cfg" min="1" max="4" step="0.5" value="1"><span class="val" id="cfgV">1.0</span></div>
+            </div>
+          </div>
+          <div class="field">
+            <div class="label">À éviter <i>utile avec un CFG au-dessus de 1</i></div>
+            <input type="text" id="neg" placeholder="blurry, distorted, low quality">
+          </div>
+        </details>
+
+        <button class="btn amber big" id="go"><span class="rec"></span>Tourner</button>
+        <div class="kbd">Ctrl + Entrée</div>
+      </div>
+    </section>
+
+    <section>
+      <div class="panel">
+        <div class="panel-h"><span>Visionneuse</span><span id="count"></span></div>
+        <div class="screen" id="screen">
+          <div class="idle" id="idle"><b>Prêt à tourner</b>Décris le plan à gauche, puis lance le tournage.</div>
+          <div class="progress">
+            <div>
+              <div class="ov-rec"><span class="led rec"></span>Rec</div>
+              <div class="ring">
+                <svg viewBox="0 0 150 150"><circle class="bg" cx="75" cy="75" r="68"/><circle class="fg" id="arc" cx="75" cy="75" r="68"/></svg>
+                <div class="pct" id="pct">0%</div>
+              </div>
+              <div class="phase" id="phase">Préparation…<small id="clock">0:00</small></div>
+            </div>
+          </div>
+        </div>
+        <div class="meta">
+          <span class="p" id="status">Les vidéos sont enregistrées dans le dossier ComfyUI/output/video_studio</span>
+          <a class="btn" id="dl" hidden download>Exporter</a>
+        </div>
+      </div>
+
+      <div class="panel gal">
+        <div class="panel-h"><span>Chutier</span><span>Survole pour lire</span></div>
+        <div class="gallery" id="gallery"></div>
+      </div>
+    </section>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+<script src="atelier.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const clientId = crypto.randomUUID();
+let mode = "t2v", upload = null, busy = false, current = null, t0 = 0, timer = null;
+
+/* ---------- UI wiring ---------- */
+function chipGroup(id) {
+  const box = $(id);
+  box.addEventListener("click", e => {
+    const b = e.target.closest(".chip"); if (!b) return;
+    box.querySelectorAll(".chip").forEach(c => c.classList.toggle("on", c === b));
+  });
+  return () => box.querySelector(".chip.on").dataset.v;
+}
+const getSize = chipGroup("size"), getSteps = chipGroup("steps");
+const MODELS = {
+  h3:  { sub: "MiniMax-H3 · Sulphur-3 · son stéréo", dur: [5, 15],
+         sizes: [["864x480", "Rapide 864×480"], ["1344x768", "HD 16:9"], ["480x864", "Vertical 9:16"], ["640x640", "Carré"]] },
+  ltx: { sub: "LTX-2.5 Turbo · son", dur: [2, 10],
+         sizes: [["768x512", "Rapide 768×512"], ["1280x704", "HD 16:9"], ["704x1280", "Vertical 9:16"], ["768x768", "Carré"]] }
+};
+let model = localStorage.getItem("video_studio_model") || "h3";
+function setModel(k) {
+  model = k; localStorage.setItem("video_studio_model", k);
+  const M = MODELS[k];
+  $("model").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.k === k));
+  $("sub").textContent = M.sub;
+  $("size").innerHTML = M.sizes.map((x, i) => `<button class="chip${i ? "" : " on"}" data-v="${x[0]}">${x[1]}</button>`).join("");
+  const d = $("dur"); d.min = M.dur[0]; d.max = M.dur[1]; d.value = Math.min(Math.max(+d.value, M.dur[0]), M.dur[1]); d.oninput();
+  $("adv").hidden = k === "h3";
+}
+$("model").addEventListener("click", e => { const b = e.target.closest("button"); if (b && !busy) setModel(b.dataset.k); });
+
+$("mode").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  mode = b.dataset.m;
+  $("mode").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
+  $("imgField").hidden = mode !== "i2v";
+});
+$("dur").oninput = () => $("durV").textContent = $("dur").value + " s";
+$("cfg").oninput = () => $("cfgV").textContent = Number($("cfg").value).toFixed(1);
+
+const drop = $("drop");
+["dragover", "dragenter"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach(ev => drop.addEventListener(ev, () => drop.classList.remove("over")));
+drop.addEventListener("drop", e => { e.preventDefault(); if (e.dataTransfer.files[0]) setImage(e.dataTransfer.files[0]); });
+$("file").onchange = () => $("file").files[0] && setImage($("file").files[0]);
+$("clearImg").onclick = e => { e.preventDefault(); e.stopPropagation(); clearImage(); };
+
+async function setImage(f) {
+  clearImage();
+  const img = document.createElement("img");
+  img.src = URL.createObjectURL(f);
+  drop.appendChild(img); drop.classList.add("has"); $("dropTxt").hidden = true;
+  const fd = new FormData(); fd.append("image", f, f.name); fd.append("overwrite", "true");
+  try {
+    const r = await fetch("/upload/image", { method: "POST", body: fd });
+    if (!r.ok) throw new Error();
+    const j = await r.json();
+    upload = (j.subfolder ? j.subfolder + "/" : "") + j.name;
+  } catch { setStatus("Impossible d'envoyer l'image à ComfyUI.", true); clearImage(); }
+}
+function clearImage() {
+  upload = null; drop.classList.remove("has"); $("dropTxt").hidden = false;
+  drop.querySelectorAll("img").forEach(i => i.remove()); $("file").value = "";
+}
+function setStatus(t, err) { $("status").textContent = t; $("status").className = "p" + (err ? " err" : ""); }
+
+/* ---------- prompt + graph ---------- */
+function buildPrompt() {
+  const scene = $("scene").value.trim(), speech = $("speech").value.trim(), sounds = $("sounds").value.trim();
+  if (model === "h3") return scene + (speech ? "\n\nDialogue: " + speech : "") + (sounds ? "\n\nAudio: " + sounds : "");
+  if (!speech && !sounds) return scene;
+  let p = "[VISUAL]:\n" + scene;
+  if (speech) p += "\n\n[SPEECH]:\n" + speech;
+  if (sounds) p += "\n\n[SOUNDS]:\n" + sounds;
+  return p;
+}
+
+function graphH3(o) {
+  const g = {
+    "1":  { class_type: "UNETLoader", inputs: { unet_name: "minimax\\sulphur3_s3_w4a8.safetensors", weight_dtype: "default" } },
+    "2":  { class_type: "LoraLoaderModelOnly", inputs: { model: ["1", 0], lora_name: "minimax\\minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors", strength_model: 1 } },
+    "3":  { class_type: "CLIPLoader", inputs: { clip_name: "minimax\\qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors", type: "minimax", device: "default" } },
+    "4":  { class_type: "VAELoader", inputs: { vae_name: "minimax\\minimax_h3_video_vae_int8_convrot.safetensors" } },
+    "5":  { class_type: "VAELoader", inputs: { vae_name: "minimax\\minimax_h3_audio_vae_fp32.safetensors" } },
+    "6":  { class_type: "MiniMaxH3ImageToVideo", inputs: { clip: ["3", 0], vae: ["4", 0], prompt: o.prompt, width: o.w, height: o.h, length: o.frames } },
+    "7":  { class_type: "RandomNoise", inputs: { noise_seed: o.seed } },
+    "8":  { class_type: "KSamplerSelect", inputs: { sampler_name: "res_multistep" } },
+    "9":  { class_type: "BasicScheduler", inputs: { model: ["2", 0], scheduler: "simple", steps: 8, denoise: 1 } },
+    "10": { class_type: "BasicGuider", inputs: { model: ["2", 0], conditioning: ["6", 0] } },
+    "11": { class_type: "SamplerCustomAdvanced", inputs: { noise: ["7", 0], guider: ["10", 0], sampler: ["8", 0], sigmas: ["9", 0], latent_image: ["6", 1] } },
+    "12": { class_type: "VAEDecode", inputs: { samples: ["11", 0], vae: ["4", 0] } },
+    "13": { class_type: "VAEDecodeAudio", inputs: { samples: ["11", 0], vae: ["5", 0] } },
+    "14": { class_type: "CreateVideo", inputs: { images: ["12", 0], fps: 24, audio: ["13", 0] } },
+    "15": { class_type: "SaveVideo", inputs: { video: ["14", 0], filename_prefix: "video_studio/h3", format: "auto", codec: "auto" } }
+  };
+  if (o.image) { g["20"] = { class_type: "LoadImage", inputs: { image: o.image } }; g["21"] = { class_type: "ImageScale", inputs: { image: ["20", 0], upscale_method: "lanczos", width: o.w, height: o.h, crop: "center" } }; g["6"].inputs.first_frame = ["21", 0]; }
+  return g;
+}
+
+function graph(o) {
+  const g = {
+    "1":  { class_type: "UNETLoader", inputs: { unet_name: "ltx25\\ltx25_uncensored_v1.1-fp8_scaled.safetensors", weight_dtype: "default" } },
+    "2":  { class_type: "CLIPLoader", inputs: { clip_name: "ltx25\\gemma4_12b_ltx25_uncensored-int8.safetensors", type: "ltxv", device: "default" } },
+    "3":  { class_type: "VAELoader", inputs: { vae_name: "ltx25\\ltx25_uncensored_video_vae.safetensors" } },
+    "4":  { class_type: "LTXVAudioVAELoader", inputs: { ckpt_name: "ltx25\\ltx25_uncensored_audio_vae.safetensors" } },
+    "5":  { class_type: "CLIPTextEncode", inputs: { clip: ["2", 0], text: o.prompt } },
+    "6":  { class_type: "CLIPTextEncode", inputs: { clip: ["2", 0], text: o.negative } },
+    "7":  { class_type: "LTXVConditioning", inputs: { positive: ["5", 0], negative: ["6", 0], frame_rate: o.fps } },
+    "8":  { class_type: "EmptyLTXVLatentVideo", inputs: { width: o.w, height: o.h, length: o.frames, batch_size: 1 } },
+    "9":  { class_type: "LTXVEmptyLatentAudio", inputs: { frames_number: o.frames, frame_rate: o.fps, batch_size: 1, audio_vae: ["4", 0] } },
+    "11": { class_type: "LTXVConcatAVLatent", inputs: { video_latent: ["8", 0], audio_latent: ["9", 0] } },
+    "12": { class_type: "KSampler", inputs: { model: ["1", 0], positive: ["7", 0], negative: ["7", 1], latent_image: ["11", 0],
+            seed: o.seed, steps: o.steps, cfg: o.cfg, sampler_name: "euler", scheduler: "simple", denoise: 1 } },
+    "13": { class_type: "LTXVSeparateAVLatent", inputs: { av_latent: ["12", 0] } },
+    "14": { class_type: "VAEDecodeTiled", inputs: { samples: ["13", 0], vae: ["3", 0], tile_size: 512, overlap: 64, temporal_size: 64, temporal_overlap: 8 } },
+    "15": { class_type: "LTXVAudioVAEDecode", inputs: { samples: ["13", 1], audio_vae: ["4", 0] } },
+    "16": { class_type: "CreateVideo", inputs: { images: ["14", 0], fps: o.fps, audio: ["15", 0] } },
+    "17": { class_type: "SaveVideo", inputs: { video: ["16", 0], filename_prefix: "video_studio/ltx", format: "auto", codec: "auto" } }
+  };
+  if (o.image) {
+    g["20"] = { class_type: "LoadImage", inputs: { image: o.image } };
+    g["21"] = { class_type: "ImageScale", inputs: { image: ["20", 0], upscale_method: "lanczos", width: o.w, height: o.h, crop: "center" } };
+    g["22"] = { class_type: "LTXVImgToVideoInplace", inputs: { vae: ["3", 0], image: ["21", 0], latent: ["8", 0], strength: 0.7, bypass: false } };
+    g["11"].inputs.video_latent = ["22", 0];
+  }
+  return g;
+}
+
+/* ---------- progress over websocket ---------- */
+const PHASES = {
+  h3:  { "1": "Chargement du modèle", "3": "Chargement du text encoder", "6": "Lecture du prompt", "12": "Décodage de la vidéo", "13": "Création du son", "14": "Montage", "15": "Enregistrement" },
+  ltx: { "1": "Chargement du modèle", "2": "Chargement du text encoder", "5": "Lecture du prompt",
+  "12": "Génération des images", "14": "Décodage de la vidéo", "15": "Création du son", "16": "Montage", "17": "Enregistrement" } };
+const SAMPLER = { h3: "11", ltx: "12" }, DECODE = { h3: "12", ltx: "14" };
+let runModel = "ltx";
+let ws;
+function connectWS() {
+  ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws?clientId=${clientId}`);
+  ws.onmessage = ev => {
+    if (typeof ev.data !== "string") return;
+    const m = JSON.parse(ev.data);
+    if (!current || !m.data || m.data.prompt_id !== current) return;
+    const P = PHASES[runModel]; if (m.type === "executing" && m.data.node && P[m.data.node]) phase(P[m.data.node]);
+    if (m.type === "progress") {
+      const p = m.data.value / m.data.max;
+      if (m.data.node === SAMPLER[runModel]) { setPct(p * 0.85); phase(`Génération · étape ${m.data.value}/${m.data.max}`); }
+      else if (m.data.node === DECODE[runModel]) setPct(0.85 + p * 0.12);
+    }
+  };
+  ws.onclose = () => setTimeout(connectWS, 1500);
+}
+connectWS();
+
+function setPct(p) {
+  p = Math.max(0, Math.min(1, p));
+  $("arc").style.strokeDashoffset = 427 * (1 - p);
+  $("pct").textContent = Math.round(p * 100) + "%";
+}
+function phase(t) { $("phase").firstChild.textContent = t; }
+function tick() {
+  const s = Math.floor((performance.now() - t0) / 1000);
+  $("clock").textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
+/* ---------- run ---------- */
+async function generate() {
+  if (busy) return;
+  const prompt = buildPrompt();
+  if (!$("scene").value.trim()) { setStatus("Décris d'abord la scène.", true); $("scene").focus(); return; }
+  if (mode === "i2v" && !upload) { setStatus("Ajoute l'image de départ.", true); return; }
+  const [w, h] = getSize().split("x").map(Number);
+  const fps = 24, sec = Number($("dur").value);
+  const frames = model === "h3" ? Math.ceil((sec * fps - 5) / 17) * 17 + 5 : Math.round(sec * fps / 8) * 8 + 1;
+  const o = { prompt, negative: $("neg").value.trim(), w, h, fps, frames, steps: Number(getSteps()), cfg: Number($("cfg").value),
+              seed: Math.floor(Math.random() * 2 ** 48), image: mode === "i2v" ? upload : null };
+
+  busy = true; document.body.classList.add("busy"); $("go").disabled = true; $("dl").hidden = true;
+  $("idle").hidden = true; $("screen").querySelector("video")?.remove();
+  setPct(0); phase("Mise en file…"); setStatus($("scene").value.trim());
+  t0 = performance.now(); tick(); timer = setInterval(tick, 500);
+
+  try {
+    const r = await fetch("/prompt", { method: "POST", headers: { "Content-Type": "application/json" },
+                                       body: JSON.stringify({ prompt: (runModel = model) === "h3" ? graphH3(o) : graph(o), client_id: clientId }) });
+    const j = await r.json();
+    if (!r.ok || j.error) {
+      const ne = j.node_errors && Object.values(j.node_errors)[0];
+      throw new Error((ne && ne.errors && ne.errors[0] && ne.errors[0].details) || (j.error && j.error.message) || "ComfyUI a refusé la demande");
+    }
+    current = j.prompt_id;
+    const file = await waitDone(current);
+    setPct(1);
+    const secs = ((performance.now() - t0) / 1000).toFixed(0);
+    show(file, true);
+    const rec = await (await fetch("/story/media/video/record", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ files: [file], prompt: $("scene").value.trim(), w, h, duration: Number($("dur").value), engine: model, seconds: Number(secs) }) })).json().catch(() => ({}));
+    await loadLibrary();
+    setStatus(`Terminé en ${secs} s · ${w}×${h} · ${$("dur").value} s${rec.eur !== undefined ? ` · ${(rec.wh || 0).toFixed(1).replace(".", ",")} Wh · ${eur(rec.eur)}` : ""}`);
+  } catch (e) {
+    setStatus("Erreur : " + e.message, true);
+    if (!$("screen").querySelector("video")) $("idle").hidden = false;
+  } finally {
+    clearInterval(timer); busy = false; current = null;
+    document.body.classList.remove("busy"); $("go").disabled = false;
+  }
+}
+
+async function waitDone(id) {
+  for (;;) {
+    await new Promise(r => setTimeout(r, 1500));
+    const h = await (await fetch("/history/" + id)).json();
+    const it = h[id]; if (!it) continue;
+    if (it.status && it.status.status_str === "error") {
+      const m = (it.status.messages || []).find(x => x[0] === "execution_error");
+      throw new Error(m ? m[1].exception_message.split("\n")[0] : "erreur pendant la génération");
+    }
+    for (const out of Object.values(it.outputs || {}))
+      for (const list of Object.values(out))
+        if (Array.isArray(list)) for (const f of list)
+          if (f && f.filename && /\.(mp4|webm|mov)$/i.test(f.filename)) return f;
+    if (it.status && it.status.completed) throw new Error("aucune vidéo produite");
+  }
+}
+
+const urlOf = f => `/view?filename=${encodeURIComponent(f.filename)}&subfolder=${encodeURIComponent(f.subfolder || "")}&type=${f.type || "output"}`;
+
+function show(f, autoplay) {
+  $("idle").hidden = true;
+  $("screen").querySelector("video")?.remove();
+  const v = document.createElement("video");
+  v.src = urlOf(f); v.controls = true; v.loop = true; v.playsInline = true;
+  if (autoplay) v.autoplay = true;
+  $("screen").prepend(v);
+  $("dl").href = urlOf(f); $("dl").setAttribute("download", f.filename); $("dl").hidden = false;
+}
+
+/* ---------- library (kept by the server, with stats) ---------- */
+const eur = v => (v || 0).toLocaleString("fr-FR", { style: "currency", currency: "EUR", maximumFractionDigits: 4 });
+const dur = s => { s = Math.round(s || 0); return s >= 60 ? `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")}` : `${s} s`; };
+let LIB = [];
+async function loadLibrary() {
+  try {
+    const j = await (await fetch("/story/media/video")).json(); LIB = j.items; const t = j.total;
+    $("count").textContent = t.count ? `${t.count} vidéo${t.count > 1 ? "s" : ""} · ${(t.wh / 1000).toLocaleString("fr-FR", { maximumFractionDigits: 3 })} kWh · ${eur(t.eur)} · ${dur(t.seconds)} de calcul` : "";
+  } catch { LIB = []; }
+  const g = $("gallery"); g.innerHTML = "";
+  if (!LIB.length) { g.innerHTML = '<div class="empty">Tes vidéos apparaîtront ici, avec leur temps de calcul et leur coût.</div>'; return; }
+  LIB.forEach((it, k) => {
+    const t = document.createElement("div"); t.className = "tile"; t.style.animationDelay = Math.min(k * 25, 300) + "ms";
+    const v = document.createElement("video"); v.src = urlOf(it); v.muted = true; v.loop = true; v.preload = "metadata"; v.playsInline = true;
+    const c = document.createElement("div"); c.className = "cap"; c.textContent = it.prompt || "";
+    const m = document.createElement("div"); m.className = "meta"; m.textContent = `${it.w ? it.w + "×" + it.h + " · " : ""}${dur(it.seconds)} · ${eur(it.eur)}`;
+    const d = document.createElement("span"); d.className = "del"; d.title = "Supprimer"; d.textContent = "✕";
+    d.onclick = e => { e.stopPropagation(); delVideo(it); };
+    t.append(v, m, c, d);
+    t.onmouseenter = () => v.play().catch(() => {});
+    t.onmouseleave = () => { v.pause(); v.currentTime = 0; };
+    t.onclick = () => { show(it, true); setStatus(it.prompt || ""); window.scrollTo({ top: 0, behavior: "smooth" }); };
+    g.appendChild(t);
+  });
+}
+async function delVideo(it) {
+  if (!await psConfirm("Supprimer cette vidéo ?", "Elle est retirée de la bibliothèque et son fichier part à la Corbeille.", "Supprimer", true)) return;
+  await fetch("/story/media/video/delete", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ filename: it.filename, subfolder: it.subfolder }) });
+  const cur = $("screen").querySelector("video"); if (cur && cur.src.includes(encodeURIComponent(it.filename))) { cur.remove(); $("idle").hidden = false; $("dl").hidden = true; }
+  loadLibrary();
+}
+setModel(model);
+loadLibrary().then(() => { const o = new URLSearchParams(location.search).get("open"); const it = o && LIB.find(x => x.filename === o); if (it) show(it, true); });
+
+$("go").onclick = generate;
+document.addEventListener("keydown", e => { if (e.key === "Enter" && e.ctrlKey) generate(); });
+</script>
+</body>
+</html>
