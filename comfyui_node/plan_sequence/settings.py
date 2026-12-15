@@ -69,7 +69,7 @@ SONS: <in English: ambience, sound effects, music>
 def _config():
     path = os.path.join(HERE, "config.json")
     try:
-        with open(path, encoding="utf-8") as fh:
+        with open(path, encoding="utf-8-sig") as fh:
             return json.load(fh)
     except Exception:
         return {}
