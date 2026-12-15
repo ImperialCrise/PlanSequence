@@ -106,6 +106,10 @@
   .rp-act p { margin: 0; }
   .rp-act em { font-style: normal; }
   .rp-act + .bubble { margin-top: 2px; }
+  .emote { display: inline-block; padding: 1px 9px 2px; margin: 0 2px; border-radius: 999px; font: italic 500 12.5px/1.5 var(--serif); vertical-align: 1px;
+    color: color-mix(in srgb, var(--c, var(--amber)) 80%, #fff); background: color-mix(in srgb, var(--c, var(--amber)) 16%, transparent);
+    border: 1px solid color-mix(in srgb, var(--c, var(--amber)) 35%, transparent); }
+  .rp-emote .emote { font-size: 13px; padding: 2px 11px 3px; }
   .bubble + .rp-act { margin-top: 4px; }
   .content .bubble .md em { font-family: var(--serif); font-size: 1.03em; color: #b8ab98; }
   /* streamed text: each new piece fades in from a soft blur */
@@ -254,6 +258,10 @@
     <div><div class="label">Personnalité &amp; instructions <i>prompt système, en anglais de préférence</i></div>
       <textarea class="big" id="ePrompt" placeholder="You are Lena Varga, a 34-year-old retired rally driver turned mechanic in Budapest. Dry humor, blunt, secretly romantic. You speak in short sentences…"></textarea>
       <div class="help">Qui il est, son passé, sa façon de parler, ce qu'il sait, le décor. Une règle fixe est toujours ajoutée : personnages adultes et fictifs, jamais de mineurs.</div></div>
+    <div><div class="label">Expressions <i>comment il montre ses émotions</i></div>
+      <div class="chips" id="eExpr"><button type="button" class="chip" data-v="sober">Sobre</button><button type="button" class="chip" data-v="natural">Naturel</button><button type="button" class="chip" data-v="high">Très expressif</button></div>
+      <input type="text" id="eTics" maxlength="600" style="margin-top:10px" placeholder="Ses tics : uwu, *rougit*, >///<, nyaa~, 🥺, « genre », bafouille quand il est gêné…">
+      <div class="help">« Très expressif » : émotes, kaomoji (uwu, owo, >///<), émojis, onomatopées, bégaiements quand il est gêné.</div></div>
     <div><div class="label">Premier message <i>optionnel, ouvre chaque conversation</i></div><textarea id="eGreet" placeholder="*Elle essuie ses mains pleines de cambouis.* Encore toi ?"></textarea></div>
     <div><div class="label">Créativité <i>température</i></div><div class="range"><input type="range" id="eTemp" min="0" max="1.5" step="0.05"><b id="eTempV"></b></div></div>
     <div class="acts">
@@ -394,10 +402,16 @@ function rpSegments(text) {
   }
   return segs;
 }
+function emotes(html) {
+  // *blush*, *rougit*, *pout* (1 to 3 words) inside a spoken line: a small badge instead of italics
+  return html.replace(/<em>([^<]{1,28})<\/em>/g, (m, t) => t.trim().split(/\s+/).length <= 3 ? `<span class="emote">${t.trim()}</span>` : m);
+}
 function rpHtml(text) {
   return rpSegments(text).map(s => s.act !== undefined
-    ? `<div class="rp-act"><p>${inline(esc(s.act))}</p></div>`
-    : `<div class="bubble"><div class="md">${md(s.say)}</div></div>`).join("");
+    ? (s.act.trim().split(/\s+/).length <= 3 && s.act.length < 30
+        ? `<div class="rp-emote"><span class="emote">${esc(s.act.replace(/[.!…]+$/, ""))}</span></div>`
+        : `<div class="rp-act"><p>${inline(esc(s.act))}</p></div>`)
+    : `<div class="bubble"><div class="md">${emotes(md(s.say))}</div></div>`).join("");
 }
 function md(src) {
   const out = [], lines = esc(src).split("\n");
@@ -694,6 +708,7 @@ function editChar(c) {
   EC = c; ecColor = c ? c.color : COLORS[(CHARS.length) % COLORS.length];
   $("eKicker").textContent = c ? "Modifier le personnage" : "Nouveau personnage";
   $("eName").value = c ? c.name : ""; $("eTag").value = c ? c.tagline : ""; $("ePrompt").value = c ? c.prompt : ""; $("eGreet").value = c ? c.greeting : "";
+  setExpr(c && c.expressive || "natural"); $("eTics").value = c ? c.tics || "" : "";
   $("eGroup").innerHTML = GROUPS.map(g => `<option>${g}</option>`).join(""); $("eGroup").value = c && GROUPS.includes(c.group) ? c.group : "Mes personnages";
   $("eTemp").value = c && c.temperature != null ? c.temperature : 0.85; $("eDel").hidden = !c;
   aiStop(); $("aiIdea").value = ""; aiLabel();
@@ -701,6 +716,10 @@ function editChar(c) {
 }
 ["eName", "eTemp"].forEach(id => $(id).addEventListener("input", paintEditor));
 $("eCancel").onclick = () => { aiStop(); $("editor").classList.remove("on"); };
+
+let exprVal = "natural";
+function setExpr(v) { exprVal = v; $("eExpr").querySelectorAll(".chip").forEach(b => b.classList.toggle("on", b.dataset.v === v)); }
+$("eExpr").onclick = e => { const b = e.target.closest(".chip"); if (b) setExpr(b.dataset.v); };
 
 /* ---- "Créer avec l'IA": describe the character, the text model fills (or improves) every field ---- */
 let aiJob = null, aiT = null;
@@ -718,7 +737,7 @@ function aiStop(cancel) {
 }
 $("aiGo").onclick = async () => {
   if (aiJob) { aiStop(); aiLabel(); $("aiState").textContent = "Annulé."; return; }
-  const current = { name: $("eName").value, tagline: $("eTag").value, prompt: $("ePrompt").value, greeting: $("eGreet").value };
+  const current = { name: $("eName").value, tagline: $("eTag").value, prompt: $("ePrompt").value, greeting: $("eGreet").value, expressive: exprVal, tics: $("eTics").value };
   try {
     const r = await api("/story/chat/characters/draft", { idea: $("aiIdea").value, current });
     aiJob = r.p; document.querySelector(".ai").classList.add("run"); $("aiGo").classList.add("busy"); $("aiGo").textContent = "Annuler";
@@ -739,6 +758,7 @@ async function aiPoll() {
     const put = (id, v) => { if (v == null || v === "") return; $(id).value = v; $(id).classList.remove("filled"); void $(id).offsetWidth; $(id).classList.add("filled"); };
     put("eName", d.name); put("eTag", d.tagline); put("ePrompt", d.prompt); put("eGreet", d.greeting);
     if (d.group) $("eGroup").value = d.group;
+    if (d.expressive) setExpr(d.expressive); put("eTics", d.tics);
     if (d.temperature != null) $("eTemp").value = d.temperature;
     paintEditor(); aiLabel();
     $("aiState").textContent = "C'est rempli. Relis, ajuste, puis enregistre.";
@@ -749,7 +769,7 @@ async function aiPoll() {
 $("editor").addEventListener("click", e => { if (e.target === $("editor")) { aiStop(); $("editor").classList.remove("on"); } });
 $("eSave").onclick = async () => {
   try {
-    await api("/story/chat/characters", { id: EC && EC.id, name: $("eName").value, tagline: $("eTag").value, color: ecColor, prompt: $("ePrompt").value, greeting: $("eGreet").value, group: $("eGroup").value, temperature: Number($("eTemp").value) });
+    await api("/story/chat/characters", { id: EC && EC.id, name: $("eName").value, tagline: $("eTag").value, color: ecColor, prompt: $("ePrompt").value, greeting: $("eGreet").value, group: $("eGroup").value, expressive: exprVal, tics: $("eTics").value, temperature: Number($("eTemp").value) });
     $("editor").classList.remove("on"); toast("Personnage enregistré."); await loadAll(); if (C) renderHead();
   } catch (e) { toast(e.message, true); }
 };

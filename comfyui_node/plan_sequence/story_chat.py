@@ -121,7 +121,9 @@ async def chars_save(request):
          "name": name, "tagline": str(j.get("tagline") or "")[:120], "color": str(j.get("color") or "#e2a447")[:9],
          "prompt": str(j.get("prompt") or "")[:12000], "greeting": str(j.get("greeting") or "")[:4000],
          "temperature": None if temp in (None, "") else max(0.0, min(2.0, float(temp))),
-         "group": str(j.get("group") or "Mes personnages")[:40]}
+         "group": str(j.get("group") or "Mes personnages")[:40],
+         "expressive": j.get("expressive") if j.get("expressive") in ("sober", "natural", "high") else "natural",
+         "tics": str(j.get("tics") or "")[:600]}
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", c["id"]):
         raise web.HTTPBadRequest()
     with _lock:
@@ -288,6 +290,8 @@ async def job_chat(job):
                   "Formatting: put each action, gesture or description on its own line, entirely between single asterisks "
                   "(*He looks up from his screen.*), and write what the character says as plain text on separate lines, without "
                   "asterisks or quotes. Keep actions short; mostly let the character talk. Never put dialogue between asterisks.").strip()
+    if ch["id"] != "assistant":
+        system += expressiveness(ch)
     system = f"{system}\n\n{CHAT_RULE}"
     ctx = int(S.get("context"))
     max_tokens = min(int(S.get("chat_max_tokens")), max(512, ctx // 3))
@@ -315,6 +319,20 @@ def _append(cid, text, job, stopped=False):
         c["messages"].append({"role": "assistant", "content": text, "think": (job.get("think_text") or "")[-8000:],
                               "t": time.time(), "tokens": job.get("tokens", 0), **({"stopped": True} if stopped else {})})
         _save(c)
+
+
+def expressiveness(ch):
+    """How openly the character shows emotions, and their own verbal tics."""
+    level, tics = ch.get("expressive") or "natural", (ch.get("tics") or "").strip()
+    out = {"sober": "\nExpression: restrained. Emotions show only through word choice and rare small gestures; no emojis or emoticons.",
+           "natural": "\nExpression: natural. Let emotions show through short gestures (*sourit*, *hausse les épaules*) and the occasional emoticon when it fits.",
+           "high": ("\nExpression: very expressive and alive. Constantly show feelings: short emote actions inside lines (*blush*, *rougit*, "
+                    "*boude*, *cache son visage*), emoticons and kaomoji (uwu, owo, >///<, ^^, T-T, :3), a few emojis, onomatopoeia, "
+                    "stretched words (nooon, hmmm, ehhh), stammering when flustered (j-je...), playful punctuation (?!, ~). "
+                    "Vary them; never repeat the same one twice in a row.")}.get(level, "")
+    if tics:
+        out += f"\nSignature expressions and tics to use naturally, not in every line: {tics}"
+    return out
 
 
 def _after(job):
@@ -347,6 +365,8 @@ Return ONLY one JSON object, no markdown, no comment, with exactly these keys:
   the setting, how they treat the user, and what they avoid. Make the character feel alive and specific, not generic.
 - "greeting": the first message, in French unless the idea asks for another language, written in character: one short action
   between asterisks on its own line, then what they say as plain text
+- "expressive": "sober", "natural" or "high": how openly the character shows emotions (emotes, emoticons, kaomoji such as uwu or >///<, emojis)
+- "tics": their signature expressions and tics, comma-separated, in the language they speak (for example: "uwu, *rougit*, >///<, nyaa~, 🥺")
 - "temperature": a number between 0.2 and 1.1 (low for factual helpers, high for creative roleplay)
 
 The character is a fictional adult, 18 years old or older, never a real or identifiable person."""
@@ -371,7 +391,9 @@ async def job_draft(job):
         raise RuntimeError("L'IA n'a pas rendu un personnage lisible. Réessaie.")
     out = {"name": str(d.get("name") or "")[:60], "tagline": str(d.get("tagline") or "")[:120],
            "group": d.get("group") if d.get("group") in ("Apprendre", "Au quotidien", "Créer", "Jeu de rôle", "Mes personnages") else "Mes personnages",
-           "prompt": str(d.get("prompt") or "")[:12000], "greeting": str(d.get("greeting") or "")[:4000]}
+           "prompt": str(d.get("prompt") or "")[:12000], "greeting": str(d.get("greeting") or "")[:4000],
+           "expressive": d.get("expressive") if d.get("expressive") in ("sober", "natural", "high") else "natural",
+           "tics": str(d.get("tics") or "")[:600]}
     try:
         out["temperature"] = max(0.0, min(1.5, float(d.get("temperature"))))
     except Exception:
@@ -387,7 +409,7 @@ async def chars_draft(request):
     if not idea and not any(str(v).strip() for v in current.values()):
         return web.json_response({"error": "Décris d'abord le personnage que tu veux."}, status=400)
     pid = "c_draft%010x" % random.getrandbits(40)
-    pos = J.enqueue({"type": "chardraft", "p": pid, "idea": idea, "current": {k: str(current.get(k) or "")[:12000] for k in ("name", "tagline", "prompt", "greeting")}})
+    pos = J.enqueue({"type": "chardraft", "p": pid, "idea": idea, "current": {k: str(current.get(k) or "")[:12000] for k in ("name", "tagline", "prompt", "greeting", "expressive", "tics")}})
     return web.json_response({"p": pid, "queue": pos})
 
 
