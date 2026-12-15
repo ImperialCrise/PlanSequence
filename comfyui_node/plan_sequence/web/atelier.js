@@ -171,6 +171,8 @@ window.psVoiceOptions = (sel, value) => { sel.innerHTML = PS_VOICES.map(([c, l])
   document.addEventListener("click", async e => {
     const b = e.target.closest("[data-quit]"); if (!b) return;
     if (!await psConfirm("Quitter Plan-Séquence ?", "Les tâches en cours seront arrêtées et la carte graphique libérée. Pour garder un tournage en route, ferme seulement la fenêtre.", "Tout éteindre", true)) return;
+    // inside the app: let it show its closing window and shut everything down in order
+    if (window.pywebview && window.pywebview.api && window.pywebview.api.quit) { try { await window.pywebview.api.quit(); return; } catch {} }
     try { await fetch("/story/quit", { method: "POST" }); } catch {}
     document.body.innerHTML = '<div style="height:100vh;display:grid;place-items:center;font:italic 28px var(--serif);color:var(--muted)">Plan-Séquence est éteint.</div>';
     setTimeout(() => window.close(), 600);

@@ -87,7 +87,7 @@ def start_server():
 
 
 # ------------------------------------------------------------------ windows
-SPLASH = """<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+SPLASH_TPL = """<!DOCTYPE html><html><head><meta charset="utf-8"><style>
 html,body{margin:0;height:100%;background:#0b0a09;color:#ece6dc;font-family:Bahnschrift,'Segoe UI',sans-serif;overflow:hidden;user-select:none;cursor:default}
 .wrap{height:100%;display:flex;flex-direction:column;justify-content:center;padding:0 40px;box-sizing:border-box;border:1px solid #2a2622;border-top:2px solid #e2a447}
 .row{display:flex;align-items:center;gap:18px}
@@ -107,9 +107,20 @@ button:hover{border-color:#e2a447}
 <g fill="none" stroke="#ece6dc" stroke-width="3" stroke-linecap="square"><path d="M14 24V14h10M40 14h10v10M50 40v10H40M24 50H14V40"/></g>
 <circle cx="32" cy="32" r="8" fill="#e2a447"/></svg>
 <div><h1>Plan-Séquence</h1><div class="tag">Studio de cinéma</div></div></div>
-<div class="st" id="s">Démarrage…</div><div class="bar"><i></i></div>
+<div class="st" id="s">__STATUS__</div><div class="bar"><i></i></div>
 <div class="acts"><button onclick="pywebview.api.open_log()">Voir le journal</button><button onclick="pywebview.api.quit()">Fermer</button></div>
 </div><script>function setStatus(t,e){document.getElementById('s').textContent=t;if(e)document.getElementById('w').className='wrap err'}</script></body></html>"""
+
+
+SPLASH = SPLASH_TPL.replace("__STATUS__", "Démarrage…")
+BYE = SPLASH_TPL.replace("__STATUS__", "Fermeture…").replace("animation:run 1.4s", "animation:run 1s")
+
+
+class MainApi:
+    """Called by the Quitter button of the pages, so the app shows its closing window."""
+    def quit(self):
+        threading.Thread(target=shutdown, kwargs={"stop_server": True}, daemon=True).start()
+        return True
 
 
 class SplashApi:
@@ -246,7 +257,8 @@ def boot():
     splash_status("Ouverture du studio…")
     global main
     w, h, x, y = centered_box(1560, 980)
-    main = webview.create_window(TITLE, APP_URL, width=w, height=h, x=x, y=y, min_size=(1000, 680), background_color="#0b0a09", hidden=True)
+    main = webview.create_window(TITLE, APP_URL, width=w, height=h, x=x, y=y, min_size=(1000, 680), background_color="#0b0a09", hidden=True,
+                                 js_api=MainApi())
     main.events.closing += on_closing
     main.events.loaded += lambda: (splash and splash.destroy())
     main.show()
@@ -304,26 +316,60 @@ def kill_llama():
     subprocess.run(["powershell", "-NoProfile", "-Command", ps], creationflags=NO_WINDOW, timeout=20)
 
 
+def closing_window():
+    """Small window that says what is being shut down (same look as the loading window)."""
+    try:
+        ready = threading.Event()
+        w = webview.create_window(TITLE + "  ", html=BYE, width=460, height=260, frameless=True, resizable=False, on_top=True,
+                                  background_color="#0b0a09", hidden=True)
+        w.events.loaded += ready.set
+        show_centered(w, TITLE + "  ")
+        ready.wait(3)
+        return w
+    except Exception:
+        return None
+
+
 def shutdown(stop_server=True):
     global _quitting
     if _quitting:
         return
     _quitting = True
     k32.CloseHandle(_mutex)
+    t0 = time.time()
+    try:
+        if main:
+            main.hide()
+    except Exception:
+        pass
+    bye = closing_window()
+
+    def say(text):
+        if bye:
+            try:
+                bye.evaluate_js(f"setStatus({json.dumps(text)}, false)")
+            except Exception:
+                pass
+
     if stop_server:
+        say("Déchargement des modèles de la carte graphique…")
         try:
             http("/story/quit", {}, timeout=3)
         except Exception:
             pass
     if server is not None:
+        say("Arrêt du moteur…")
         try:
             server.wait(15)
         except Exception:
             server.kill()
+    say("Arrêt du modèle de texte…")
     try:
         kill_llama()
     except Exception:
         pass
+    say("Mémoire libérée. À bientôt !")
+    time.sleep(max(0.6, 1.6 - (time.time() - t0)))      # long enough to be read, never a wait for nothing
     if tray:
         tray.stop()
     for w in list(webview.windows):
